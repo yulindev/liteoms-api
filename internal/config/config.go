@@ -22,6 +22,8 @@ type Config struct {
 	DatabaseUser string
 	// DatabasePassword 是数据库密码。
 	DatabasePassword string
+	// SecureCookie 表示会话 Cookie 是否要求 HTTPS。
+	SecureCookie bool
 }
 
 // Load 从当前工作目录的 .env 和环境变量读取配置，环境变量优先。
@@ -74,5 +76,13 @@ func Load() (Config, error) {
 	if _, _, err := net.SplitHostPort(databaseAddress); err != nil {
 		return Config{}, fmt.Errorf("无效的数据库地址: %w", err)
 	}
-	return Config{Address: address, DatabaseAddress: databaseAddress, DatabaseName: databaseName, DatabaseUser: databaseUser, DatabasePassword: databasePassword}, nil
+	// secureCookie 控制 Cookie 的 HTTPS 限制。
+	secureCookie := false
+	if value := getValue("LITEOMS_COOKIE_SECURE"); value != "" {
+		secureCookie, err = strconv.ParseBool(value)
+		if err != nil {
+			return Config{}, fmt.Errorf("LITEOMS_COOKIE_SECURE 必须是 true 或 false")
+		}
+	}
+	return Config{Address: address, DatabaseAddress: databaseAddress, DatabaseName: databaseName, DatabaseUser: databaseUser, DatabasePassword: databasePassword, SecureCookie: secureCookie}, nil
 }

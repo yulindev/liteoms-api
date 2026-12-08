@@ -17,7 +17,7 @@ func TestHealth(t *testing.T) {
 	response := httptest.NewRecorder()
 	// request 是健康检查请求。
 	request := httptest.NewRequest(http.MethodGet, "/health", nil)
-	NewHandler(logger).ServeHTTP(response, request)
+	NewHandler(logger, nil, false).ServeHTTP(response, request)
 	if response.Code != http.StatusOK {
 		t.Fatalf("状态码 = %d，期望 %d", response.Code, http.StatusOK)
 	}

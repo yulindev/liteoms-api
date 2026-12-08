@@ -1,0 +1,282 @@
+openapi: 3.0.3
+info:
+  title: LiteOMS API
+  version: 0.1.0
+paths:
+  /products:
+    get:
+      description: 登录用户查询商品及默认 SKU，按名称字面匹配，包含草稿和下架商品。
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 100000, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: name, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: status, in: query, schema: { type: string, enum: [draft, active, inactive] } }
+      responses:
+        '200':
+          description: 商品列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, page, page_size]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Product' } }
+                  total: { type: integer }
+                  page: { type: integer }
+                  page_size: { type: integer }
+        '400': { description: 查询参数无效 }
+        '401': { description: 未登录 }
+        '500': { description: 服务暂时不可用 }
+    post:
+      description: 管理员创建草稿商品及默认 SKU；编号唯一且创建后不可修改。
+      security: [{ sessionCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductInput' }
+      responses:
+        '201': { description: 创建成功，返回商品 id }
+        '400': { description: 参数无效 }
+        '401': { description: 未登录 }
+        '403': { description: 权限不足 }
+        '409': { description: 商品或 SKU 编号已存在 }
+        '500': { description: 服务暂时不可用 }
+  /products/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      description: 登录用户查询商品及默认 SKU。
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200':
+          description: 商品详情
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+        '400': { description: ID 无效 }
+        '401': { description: 未登录 }
+        '404': { description: 商品不存在 }
+        '500': { description: 服务暂时不可用 }
+    patch:
+      description: 管理员编辑商品和默认 SKU 价格，编号必须保持不变。
+      security: [{ sessionCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductInput' }
+      responses:
+        '200': { description: 保存成功 }
+        '400': { description: 参数无效或修改了编号 }
+        '401': { description: 未登录 }
+        '403': { description: 权限不足 }
+        '404': { description: 商品不存在 }
+        '500': { description: 服务暂时不可用 }
+  /products/{id}/status:
+    patch:
+      description: 管理员设置商品状态，SKU 状态保持不变。
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [draft, active, inactive] }
+      responses:
+        '200': { description: 操作成功 }
+        '400': { description: 参数无效 }
+        '401': { description: 未登录 }
+        '403': { description: 权限不足 }
+        '404': { description: 商品不存在 }
+        '500': { description: 服务暂时不可用 }
+  /health:
+    get:
+      responses:
+        '200':
+          description: 服务可响应请求
+  /auth/login:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string, maxLength: 64 }
+                password: { type: string, maxLength: 72 }
+      responses:
+        '200':
+          description: 登录成功，Set-Cookie 设置会话凭证
+        '400': { description: 请求参数无效 }
+        '401': { description: 账号或密码错误 }
+        '500': { description: 服务暂时不可用 }
+  /auth/change-password:
+    post:
+      security: [{ sessionCookie: [] }]
+      description: 修改当前用户密码并撤销所有会话，新密码长度为 8 至 72 字节。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password]
+              properties:
+                current_password: { type: string, format: password }
+                new_password: { type: string, format: password }
+      responses:
+        '200': { description: 修改成功并清除会话 Cookie }
+        '400': { description: 密码格式无效或当前密码错误 }
+        '401': { description: 会话无效或已撤销 }
+        '500': { description: 服务暂时不可用 }
+  /auth/me:
+    get:
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200':
+          description: 当前用户
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, username, role]
+                properties:
+                  id: { type: integer, format: int64 }
+                  username: { type: string }
+                  role: { type: string, enum: [admin, operator] }
+        '401': { description: 会话无效或用户已禁用 }
+        '500': { description: 服务暂时不可用 }
+  /auth/logout:
+    post:
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: 会话已撤销 }
+        '401': { description: 会话无效或用户已禁用 }
+        '500': { description: 服务暂时不可用 }
+  /users:
+    get:
+      security: [{ sessionCookie: [] }]
+      description: 管理员分页查询用户，默认不包含已逻辑删除账号。
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 100000, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: username, in: query, description: 账号关键词，按字面匹配, schema: { type: string, maxLength: 64 } }
+        - { name: status, in: query, schema: { type: string, enum: [active, disabled] } }
+      responses:
+        '200':
+          description: 用户列表和分页信息
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/User' }
+                  total: { type: integer }
+                  page: { type: integer }
+                  page_size: { type: integer }
+        '400': { description: 查询参数无效 }
+        '401': { description: 未登录 }
+        '403': { description: 权限不足 }
+        '500': { description: 服务暂时不可用 }
+    post:
+      security: [{ sessionCookie: [] }]
+      description: 管理员创建业务员，账号最多 64 字节，密码为 8 至 72 字节。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string, format: password }
+      responses:
+        '201':
+          description: 业务员已创建
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { description: 输入无效 }
+        '401': { description: 未登录 }
+        '403': { description: 权限不足 }
+        '409': { description: 账号已存在，包括已删除账号 }
+        '500': { description: 服务暂时不可用 }
+  /users/{id}/status:
+    patch:
+      security: [{ sessionCookie: [] }]
+      description: 管理员启用或禁用业务员，禁用会撤销会话。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [active, disabled] }
+      responses:
+        '200': { description: 操作成功 }
+        '400': { description: 参数无效 }
+        '401': { description: 未登录 }
+        '403': { description: 权限不足 }
+        '404': { description: 业务员不存在或已删除 }
+        '500': { description: 服务暂时不可用 }
+  /users/{id}:
+    delete:
+      security: [{ sessionCookie: [] }]
+      description: 管理员逻辑删除业务员并撤销会话，保留账号记录和账号名。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: 删除成功 }
+        '400': { description: 用户 ID 无效 }
+        '401': { description: 未登录 }
+        '403': { description: 权限不足 }
+        '404': { description: 业务员不存在或已删除 }
+        '500': { description: 服务暂时不可用 }
+components:
+  schemas:
+    ProductInput:
+      type: object
+      required: [product_code, name, sku_code, price]
+      properties:
+        product_code: { type: string, minLength: 1, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, maxLength: 4000, description: 可省略，默认为空字符串 }
+        sku_code: { type: string, minLength: 1, maxLength: 64 }
+        price: { type: integer, format: int64, minimum: 0, maximum: 100000000000, description: 销售价格，单位为分 }
+    Product:
+      allOf:
+        - { $ref: '#/components/schemas/ProductInput' }
+        - type: object
+          required: [id, status]
+          properties:
+            id: { type: integer, format: int64 }
+            status: { type: string, enum: [draft, active, inactive] }
+    User:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        username: { type: string }
+        role: { type: string, enum: [admin, operator] }
+        status: { type: string, enum: [active, disabled] }
+        created_at: { type: string, format: date-time }
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: liteoms_session
