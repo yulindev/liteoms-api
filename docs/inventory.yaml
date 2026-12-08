@@ -1,0 +1,201 @@
+openapi: 3.0.3
+info:
+  title: LiteOMS 库存 API
+  version: 0.1.0
+paths:
+  /inventory:
+    get:
+      summary: 登录用户分页查询库存
+      description: 包含草稿和下架商品；名称及 SKU 编号按字面关键词匹配；按 SKU ID 倒序。数量单位为整数件。
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+        - { name: name, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: sku_code, in: query, schema: { type: string, maxLength: 64 } }
+      responses:
+        '200':
+          description: 库存列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Stock' } }
+                  total: { type: integer, minimum: 0 }
+                  page: { type: integer }
+                  page_size: { type: integer }
+        '400': { description: 分页或筛选参数无效 }
+        '401': { description: 未登录或会话失效 }
+        '500': { description: 服务暂时不可用 }
+  /inventory/{skuId}/movements:
+    get:
+      summary: 登录用户分页查询 SKU 流水
+      description: 按流水 ID 倒序；普通接口不支持修改或删除流水。
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/SKUID' }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200':
+          description: 流水列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Movement' } }
+                  total: { type: integer, minimum: 0 }
+                  page: { type: integer }
+                  page_size: { type: integer }
+        '400': { description: ID 或分页无效 }
+        '401': { description: 未登录或会话失效 }
+        '404': { description: 库存不存在 }
+        '500': { description: 服务暂时不可用 }
+  /inventory/{skuId}/receipts:
+    post:
+      summary: 管理员补货
+      description: 增加实际库存并递增版本，库存、流水和首次结果在同一事务提交。同一标识与相同内容重放首次结果；内容或操作人不同返回 409。失败事务回滚后允许使用相同标识重试；已完成记录长期保留。未知字段及多段 JSON 被拒绝。
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/SKUID' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [request_id, quantity]
+              properties:
+                request_id: { $ref: '#/components/schemas/RequestID' }
+                quantity: { type: integer, format: int64, minimum: 1, maximum: 9223372036854775807, description: 增加数量，最终库存不得溢出 int64 }
+                reason: { type: string, maxLength: 1000, default: '' }
+      responses:
+        '200': { $ref: '#/components/responses/WriteSuccess' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { description: 未登录或会话失效，由认证中间件返回 error 字段 }
+        '403': { description: 非管理员，由权限中间件返回 error 字段 }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Busy' }
+  /inventory/{skuId}/adjustments:
+    post:
+      summary: 管理员盘点调整
+      description: 设置实际库存，不是增加数量。先重放已成功请求，再校验盘点版本；新请求版本过期返回 409。目标不能低于预留数量。数量无变化时返回 changed=false，保存首次结果但不写流水、不递增版本。幂等及未知字段规则同补货。
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/SKUID' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [request_id, target_on_hand, version, reason]
+              properties:
+                request_id: { $ref: '#/components/schemas/RequestID' }
+                target_on_hand: { type: integer, format: int64, minimum: 0, maximum: 9223372036854775807 }
+                version: { type: integer, minimum: 0, maximum: 18446744073709551615 }
+                reason: { type: string, minLength: 1, maxLength: 1000, description: 不能全为空白 }
+      responses:
+        '200': { $ref: '#/components/responses/WriteSuccess' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { description: 未登录或会话失效，由认证中间件返回 error 字段 }
+        '403': { description: 非管理员，由权限中间件返回 error 字段 }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Busy' }
+components:
+  securitySchemes:
+    sessionCookie: { type: apiKey, in: cookie, name: liteoms_session }
+  parameters:
+    SKUID:
+      name: skuId
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1, maximum: 9007199254740991 }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100000, default: 1 }
+    PageSize:
+      name: page_size
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+  schemas:
+    RequestID:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{1,128}$'
+      description: 一次操作的唯一标识；超时重试必须复用原标识及全部内容
+    WriteResult:
+      type: object
+      required: [sku_id, on_hand, reserved, version, changed]
+      properties:
+        sku_id: { type: integer }
+        on_hand: { type: integer, format: int64 }
+        reserved: { type: integer, format: int64 }
+        version: { type: integer }
+        changed: { type: boolean }
+    Stock:
+      type: object
+      properties:
+        sku_id: { type: integer }
+        sku_code: { type: string }
+        product_name: { type: string }
+        on_hand: { type: integer, format: int64 }
+        reserved: { type: integer, format: int64 }
+        available: { type: integer, format: int64, description: 实际库存减预留库存 }
+        version: { type: integer }
+    Movement:
+      type: object
+      properties:
+        id: { type: integer }
+        type: { type: string, enum: [receipt, adjustment] }
+        quantity_change: { type: integer, format: int64 }
+        before_on_hand: { type: integer, format: int64 }
+        after_on_hand: { type: integer, format: int64 }
+        operator_id: { type: integer }
+        reason: { type: string }
+        created_at: { type: string, format: date-time }
+    Error:
+      type: object
+      required: [code, error]
+      properties:
+        code: { type: string }
+        error: { type: string }
+  responses:
+    WriteSuccess:
+      description: 首次成功或相同请求重放；返回首次结果而非最新库存
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/WriteResult' }
+    Invalid:
+      description: invalid_request，ID、正文、数量或原因无效；正文最多 16 KiB
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: inventory_not_found，SKU 没有库存记录
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: idempotency_conflict、inventory_version_conflict 或 reserved_stock_conflict；版本冲突需刷新重新确认，并作为新操作使用新请求标识
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Internal:
+      description: internal_error，不暴露数据库细节；结果未知时使用原请求标识和内容确认或重试
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Busy:
+      description: inventory_busy，锁等待超时或死锁；允许使用原请求标识和内容重试
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }

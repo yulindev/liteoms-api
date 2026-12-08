@@ -3,6 +3,14 @@ info:
   title: LiteOMS API
   version: 0.1.0
 paths:
+  /inventory:
+    $ref: './inventory.yaml#/paths/~1inventory'
+  /inventory/{skuId}/movements:
+    $ref: './inventory.yaml#/paths/~1inventory~1{skuId}~1movements'
+  /inventory/{skuId}/receipts:
+    $ref: './inventory.yaml#/paths/~1inventory~1{skuId}~1receipts'
+  /inventory/{skuId}/adjustments:
+    $ref: './inventory.yaml#/paths/~1inventory~1{skuId}~1adjustments'
   /products:
     get:
       description: 登录用户查询商品及默认 SKU，按名称字面匹配，包含草稿和下架商品。

@@ -73,6 +73,18 @@ func TestProductLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// 第四版迁移依赖用户和商品表。
+	inventoryMigration, err := os.ReadFile("../../migrations/000004_inventory.up.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range strings.Split(string(inventoryMigration), ";") {
+		if strings.TrimSpace(statement) != "" {
+			if _, err = testDB.Exec(statement); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	for i, token := range []string{"test-admin", "test-operator"} {
 		digest := sha256.Sum256([]byte(token))
 		if _, err = testDB.Exec("INSERT INTO sessions VALUES (?,?,UTC_TIMESTAMP()+INTERVAL 1 HOUR)", digest[:], i+1); err != nil {
@@ -100,6 +112,10 @@ func TestProductLifecycle(t *testing.T) {
 	check(request("GET", "/products", "", ""), 401)
 	check(request("POST", "/products", body, "test-operator"), 403)
 	check(request("POST", "/products", body, "test-admin"), 201)
+	var inventoryCount int
+	if err := testDB.QueryRow("SELECT COUNT(*) FROM inventory i JOIN product_skus s ON s.id=i.sku_id WHERE s.sku_code='S001' AND i.on_hand=0 AND i.reserved=0").Scan(&inventoryCount); err != nil || inventoryCount != 1 {
+		t.Fatalf("零库存初始化失败: %d %v", inventoryCount, err)
+	}
 	check(request("POST", "/products", body, "test-admin"), 409)
 	check(request("POST", "/products", `{"product_code":"P002","name":"测试","sku_code":"S001","price":0}`, "test-admin"), 409)
 	var count int
@@ -133,6 +149,17 @@ func TestProductLifecycle(t *testing.T) {
 	check(request("GET", "/products/999", "", "test-operator"), 404)
 	check(request("POST", "/products", `{"product_code":"bad","name":"x","sku_code":"bad","price":-1}`, "test-admin"), 400)
 	// 回滚仅作用于本测试创建的隔离数据库。
+	inventoryDown, err := os.ReadFile("../../migrations/000004_inventory.down.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range strings.Split(string(inventoryDown), ";") {
+		if strings.TrimSpace(statement) != "" {
+			if _, err = testDB.Exec(statement); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	down, err := os.ReadFile("../../migrations/000003_products.down.sql")
 	if err != nil {
 		t.Fatal(err)

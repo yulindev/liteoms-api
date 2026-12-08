@@ -87,8 +87,18 @@ func (h Handler) create(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	_, err = tx.ExecContext(c.Request.Context(), "INSERT INTO product_skus (product_id,sku_code,name,price,status) VALUES (?,?,'默认规格',?,'active')", id, v.SKUCode, *v.Price)
+	result, err = tx.ExecContext(c.Request.Context(), "INSERT INTO product_skus (product_id,sku_code,name,price,status) VALUES (?,?,'默认规格',?,'active')", id, v.SKUCode, *v.Price)
 	if err != nil {
+		fail(c, err)
+		return
+	}
+	// skuID 是新规格标识，库存与商品在同一事务内初始化。
+	skuID, err := result.LastInsertId()
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	if _, err = tx.ExecContext(c.Request.Context(), "INSERT INTO inventory (sku_id) VALUES (?)", skuID); err != nil {
 		fail(c, err)
 		return
 	}

@@ -1,0 +1,87 @@
+package inventory
+
+import (
+	"database/sql"
+	"errors"
+	"github.com/gin-gonic/gin"
+	"github.com/yulindev/liteoms-api/internal/auth"
+	"strconv"
+)
+
+// Handler 保存接口使用的连接池，查询通过服务层访问数据库。
+type Handler struct{ DB *sql.DB }
+
+// Register 注册库存查询及管理员写接口。
+// Authenticate 在进入处理函数前验证 Cookie 会话；RequireRole 在写操作前检查管理员角色。
+// 因此查询允许管理员和业务员，补货和盘点仅允许管理员。
+func (h Handler) Register(router *gin.Engine, authentication auth.Handler) {
+	group := router.Group("/inventory", authentication.Authenticate()) // group 统一校验登录。
+	group.GET("", h.list)
+	group.GET("/:skuId/movements", h.movements)
+	group.POST("/:skuId/receipts", auth.RequireRole("admin"), h.write("receipt"))
+	group.POST("/:skuId/adjustments", auth.RequireRole("admin"), h.write("adjustment"))
+}
+
+// parsePage 只负责字符串转换，参数范围由服务层校验。
+// 未传分页参数时默认第 1 页、每页 20 条；无法解析的字符串在 HTTP 层直接拒绝。
+func parsePage(c *gin.Context) (pageQuery, error) {
+	page, err := strconv.Atoi(c.DefaultQuery("page", "1")) // page 为页码。
+	if err != nil {
+		return pageQuery{}, errQueryPage
+	}
+	size, err := strconv.Atoi(c.DefaultQuery("page_size", "20")) // size 为每页数量。
+	if err != nil {
+		return pageQuery{}, errQueryPage
+	}
+	return pageQuery{Page: page, PageSize: size}, nil
+}
+
+// list 解析筛选参数并调用库存服务。
+func (h Handler) list(c *gin.Context) {
+	page, err := parsePage(c) // page 为分页参数。
+	if err != nil {
+		queryError(c, err)
+		return
+	}
+	service := queryService{DB: h.DB} // service 编排查询。
+	out, err := service.list(c.Request.Context(), stockQuery{pageQuery: page, Name: c.Query("name"), SKUCode: c.Query("sku_code")})
+	if err != nil {
+		queryError(c, err)
+		return
+	}
+	c.JSON(200, out)
+}
+
+// movements 解析 SKU 和分页并调用流水服务。
+func (h Handler) movements(c *gin.Context) {
+	page, err := parsePage(c) // page 为分页参数。
+	if err != nil {
+		queryError(c, err)
+		return
+	}
+	id, err := strconv.ParseUint(c.Param("skuId"), 10, 53) // id 为 SKU 标识。
+	if err != nil {
+		queryError(c, errQuerySKU)
+		return
+	}
+	service := queryService{DB: h.DB} // service 编排查询。
+	out, err := service.movements(c.Request.Context(), id, page)
+	if err != nil {
+		queryError(c, err)
+		return
+	}
+	c.JSON(200, out)
+}
+
+// queryError 保留原查询接口状态码及 error 响应格式。
+// 只向客户端展示已知业务错误，未知数据库错误统一隐藏，避免泄漏 SQL 和连接信息。
+func queryError(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, errQueryPage), errors.Is(err, errQueryFilter), errors.Is(err, errQuerySKU):
+		c.JSON(400, gin.H{"error": err.Error()})
+	case errors.Is(err, sql.ErrNoRows):
+		c.JSON(404, gin.H{"error": "库存不存在"})
+	default:
+		c.JSON(500, gin.H{"error": "服务暂时不可用"})
+	}
+}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/yulindev/liteoms-api/internal/auth"
+	"github.com/yulindev/liteoms-api/internal/inventory"
 	"github.com/yulindev/liteoms-api/internal/product"
 	"github.com/yulindev/liteoms-api/internal/user"
 )
@@ -28,6 +29,7 @@ func NewHandler(logger *slog.Logger, db *sql.DB, secureCookie bool) http.Handler
 		authentication.Register(router)
 		(user.Handler{DB: db}).Register(router, authentication)
 		(product.Handler{DB: db}).Register(router, authentication)
+		(inventory.Handler{DB: db}).Register(router, authentication)
 	}
 	return router
 }
