@@ -119,6 +119,8 @@ func TestProductLifecycle(t *testing.T) {
 	path := fmt.Sprintf("/products/%d", id)
 	check(request("GET", path, "", "test-operator"), 200)
 	check(request("PATCH", path, `{"product_code":"P001","name":"新名称","sku_code":"S001","price":5678}`, "test-admin"), 200)
+	check(request("PUT", path, `{"product_code":"P001","name":"新名称","sku_code":"S001","price":5678}`, "test-operator"), 403)
+	check(request("PUT", path, `{"product_code":"P001","name":"新名称","sku_code":"S001","price":5678}`, "test-admin"), 200)
 	check(request("PATCH", path, `{"product_code":"P003","name":"新名称","sku_code":"S001","price":5678}`, "test-admin"), 400)
 	check(request("PATCH", path+"/status", `{"status":"active"}`, "test-admin"), 200)
 	check(request("PATCH", path+"/status", `{"status":"active"}`, "test-admin"), 200)

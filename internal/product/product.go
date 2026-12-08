@@ -22,6 +22,7 @@ func (h Handler) Register(r *gin.Engine, a auth.Handler) {
 	g.GET("", h.list)
 	g.GET("/:id", h.detail)
 	g.POST("", auth.RequireRole("admin"), h.create)
+	g.PUT("/:id", auth.RequireRole("admin"), h.update)
 	g.PATCH("/:id", auth.RequireRole("admin"), h.update)
 	g.PATCH("/:id/status", auth.RequireRole("admin"), h.status)
 }
