@@ -4,10 +4,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -197,11 +195,11 @@ func TestInventoryTransactions(t *testing.T) {
 	read(17, 12, 12, 13)
 }
 
-// TestLegacyRequestReplay 验证升级前摘要重放、冲突拒绝及新记录使用 V1。
-func TestLegacyRequestReplay(t *testing.T) {
+// TestRequestDigestV1Replay 验证 V1 摘要持久化、重放及冲突不会重复写入。
+func TestRequestDigestV1Replay(t *testing.T) {
 	db := inventoryDB(t) // db 是本测试专用数据库。
 	ctx := context.Background()
-	cmd := command{RequestID: "legacy-receipt", SKUID: 1, OperatorID: 1, Kind: "receipt", Quantity: 5} // cmd 为历史补货。
+	cmd := command{RequestID: "v1-receipt", SKUID: 1, OperatorID: 1, Kind: "receipt", Quantity: 5} // cmd 为 V1 补货。
 	first, err := execute(ctx, db, cmd)
 	if err != nil {
 		t.Fatal(err)
@@ -210,26 +208,26 @@ func TestLegacyRequestReplay(t *testing.T) {
 	if err := db.QueryRow("SELECT request_hash FROM inventory_requests WHERE request_id=?", cmd.RequestID).Scan(&stored); err != nil {
 		t.Fatal(err)
 	}
-	digest := requestDigest(cmd)
+	digest := requestDigestV1(cmd)
 	if !bytes.Equal(stored, digest[:]) {
 		t.Fatal("新记录未使用 V1")
 	}
-	// 使用旧系统生成方式构造历史记录，避免只验证兼容函数自身。
-	payload, err := json.Marshal(cmd)
-	if err != nil {
-		t.Fatal(err)
-	}
-	legacy := sha256.Sum256(payload)
-	if _, err := db.Exec("UPDATE inventory_requests SET request_hash=? WHERE request_id=?", legacy[:], cmd.RequestID); err != nil {
-		t.Fatal(err)
-	}
 	replay, err := execute(ctx, db, cmd)
 	if err != nil || replay != first {
-		t.Fatalf("历史重放=%+v 错误=%v", replay, err)
+		t.Fatalf("V1 重放=%+v 错误=%v", replay, err)
 	}
 	cmd.Quantity++
 	if _, err := execute(ctx, db, cmd); !errors.Is(err, errConflict) {
-		t.Fatalf("历史内容冲突未拒绝: %v", err)
+		t.Fatalf("V1 内容冲突未拒绝: %v", err)
+	}
+	// 已存摘要只要不等于 V1 就必须拒绝，不尝试其他摘要协议。
+	cmd.Quantity--
+	unmatched := make([]byte, 32) // unmatched 模拟不支持或损坏的摘要。
+	if _, err := db.Exec("UPDATE inventory_requests SET request_hash=? WHERE request_id=?", unmatched, cmd.RequestID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := execute(ctx, db, cmd); !errors.Is(err, errConflict) {
+		t.Fatalf("未拒绝不匹配摘要: %v", err)
 	}
 	var stock, movements int64 // stock 和 movements 确认重放未二次写入。
 	if err := db.QueryRow("SELECT on_hand FROM inventory WHERE sku_id=1").Scan(&stock); err != nil {

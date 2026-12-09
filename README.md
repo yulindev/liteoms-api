@@ -66,6 +66,9 @@ Remove-Item Env:LITEOMS_ADMIN_PASSWORD
 
 ## 库存接口
 
+学习模块设计建议先阅读 [库存模块设计与阅读指南](docs/inventory-design.md)，
+其中包含分层、事务、幂等和并发的图解；包级概览见 `internal/inventory/doc.go`。
+
 登录用户可以调用 `GET /inventory`（名称、SKU 编号筛选及分页）和 `GET /inventory/{skuId}/movements`（流水分页）。
 管理员使用 `POST /inventory/{skuId}/receipts` 补货，请求包含 `request_id`、正整数 `quantity` 和可选 `reason`；
 使用 `POST /inventory/{skuId}/adjustments` 盘点，请求包含 `request_id`、非负整数 `target_on_hand`、`version` 和必填 `reason`。
@@ -76,12 +79,12 @@ Remove-Item Env:LITEOMS_ADMIN_PASSWORD
 超时或结果未知时复用原请求标识及全部内容；页面刷新后重新确认的盘点视为新操作。
 写接口返回稳定的 `code` 和 `error`；认证和角色中间件沿用已有 `error` 字段。
 具体响应见 `docs/inventory.yaml`，已由主 OpenAPI 文档引用。
-库存前端页面、订单预留和多仓能力尚未实现。
+库存前端页面见相邻 `liteoms-web` 项目；订单预留和多仓能力尚未实现。
 
 库存写服务在进入事务前统一校验请求标识、SKU、可信操作人、操作类型和输入数量；
 HTTP 层只负责正文格式及字段存在性等传输校验，内部调用方仍需完成认证和授权。
-新幂等请求使用固定的 `liteoms.inventory.v1` 摘要协议；读取时兼容旧摘要，
-无需修改历史记录。未来变更内部命令类型时不得改写摘要协议；业务语义变化需另行设计新版本兼容。
+幂等请求统一使用固定的 `liteoms.inventory.v1` 摘要协议；只要已存摘要与 V1 不匹配就返回冲突。
+未来变更内部命令类型时不得改写摘要协议；业务语义变化需另行设计版本演进。
 
 库存查询按三层阅读：`internal/inventory/handler.go` 解析 HTTP 参数及响应，
 `query_service.go` 校验规则、计算可用库存并组织分页，

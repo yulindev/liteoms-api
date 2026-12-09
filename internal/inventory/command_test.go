@@ -48,15 +48,11 @@ func TestServiceRejectsInvalidCommand(t *testing.T) {
 	}
 }
 
-// TestRequestDigestProtocol 固定协议快照，避免字段改名或排序破坏历史重放。
-func TestRequestDigestProtocol(t *testing.T) {
-	cmd := command{RequestID: "golden", SKUID: 1, OperatorID: 2, Kind: "receipt", Quantity: 5, Reason: "入库"} // cmd 为摘要兼容样例。
+// TestRequestDigestV1Protocol 固定 V1 协议快照，避免字段改名或排序破坏重放。
+func TestRequestDigestV1Protocol(t *testing.T) {
+	cmd := command{RequestID: "golden", SKUID: 1, OperatorID: 2, Kind: "receipt", Quantity: 5, Reason: "入库"} // cmd 为 V1 摘要样例。
 	want := sha256.Sum256([]byte(`{"schema":"liteoms.inventory.v1","request_id":"golden","sku_id":1,"operator_id":2,"kind":"receipt","quantity":5,"version":0,"reason":"入库"}`))
-	if requestDigest(cmd) != want {
+	if requestDigestV1(cmd) != want {
 		t.Fatal("V1 摘要协议发生变化")
-	}
-	legacy := sha256.Sum256([]byte(`{"RequestID":"golden","SKUID":1,"OperatorID":2,"Kind":"receipt","Quantity":5,"Version":0,"Reason":"入库"}`))
-	if legacyRequestDigest(cmd) != legacy {
-		t.Fatal("旧版摘要协议发生变化")
 	}
 }

@@ -1,11 +1,15 @@
 // Package inventory 管理单仓 SKU 库存，数量单位为整数件。
 //
+// 完整学习说明见仓库 docs/inventory-design.md，包含分层图、事务流程图、
+// 幂等并发时序、数据模型、具体操作示例及测试阅读路线。
+// 本文件保留包级概览；详细设计集中在文档中维护，接口字段以 docs/inventory.yaml 为准。
+//
 // 阅读顺序：
 //   - handler.go、write_handler.go：接收请求、检查传输格式、返回状态码。
 //   - query_service.go、service.go：校验业务条件、编排查询或写事务。
 //   - query_repository.go、repository.go：执行参数化 SQL、读取结果和释放游标。
 //   - command.go、operation.go：分别校验静态输入和锁定库存后的动态规则。
-//   - request_digest.go：定义幂等请求内容的稳定摘要及旧版兼容方式。
+//   - request_digest.go：定义唯一采用的固定 V1 幂等摘要协议。
 //   - query_model.go：定义查询字段、分页结果和数量单位。
 //
 // 查询：HTTP 参数转换 → 服务校验 → SQL 查询 → 计算可用库存 → JSON。
@@ -23,7 +27,7 @@
 // 测试阅读入口：
 //   - operation_test.go：补货加法、溢出、盘点版本及预留下限。
 //   - command_test.go：绕过 HTTP 直接调用时的输入校验及固定摘要协议。
-//   - service_test.go：真实事务提交、重放、旧摘要兼容、失败回滚和并发。
+//   - service_test.go：真实事务提交、V1 重放、摘要冲突、失败回滚和并发。
 //   - write_handler_test.go：登录权限、输入正文、状态码和异常脱敏。
 //   - query_test.go：三层查询协作、字面筛选、分页、空列表和 UTC 流水时间。
 package inventory

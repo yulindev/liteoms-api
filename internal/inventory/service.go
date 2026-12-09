@@ -47,7 +47,7 @@ func execute(ctx context.Context, db *sql.DB, cmd command) (result, error) {
 	if err := stockExists(ctx, db, cmd.SKUID); err != nil {
 		return out, err
 	}
-	hash := requestDigest(cmd) // hash 使用固定版本协议，新字段不自动参与摘要。
+	hash := requestDigestV1(cmd) // hash 使用固定 V1 协议，新字段不自动参与摘要。
 	// 第二步：开启一个事务；后续写操作必须全部使用 tx，不能混入 db 写入。
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -73,11 +73,8 @@ func execute(ctx context.Context, db *sql.DB, cmd command) (result, error) {
 			return out, err
 		}
 		if !bytes.Equal(priorHash, hash[:]) {
-			// 当前协议不匹配时再检查旧摘要，避免升级后合法历史重试被误报冲突。
-			legacyHash := legacyRequestDigest(cmd) // legacyHash 兼容升级前已保存的请求。
-			if !bytes.Equal(priorHash, legacyHash[:]) {
-				return out, errConflict
-			}
+			// 只接受固定 V1 协议；相同请求标识对应不同内容时返回冲突。
+			return out, errConflict
 		}
 		if !status.Valid || status.Int64 != 200 || len(body) == 0 {
 			// 正常成功事务一定写入完整响应；不完整记录不能当作成功再次执行。
