@@ -13,8 +13,8 @@ var requestIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 // 数据相关约束（库存下限、溢出、版本冲突）仍在锁定库存后由 operation 校验。
 func (cmd command) validate() error {
 	// RequestID 采用 ASCII 格式，避免大小写/编码与数据库比较规则发生意外差异。
-	// SKU ID 限制在 JavaScript 安全整数范围；非零操作人仅检查存在性格式，不代替权限认证。
-	if !requestIDPattern.MatchString(cmd.RequestID) || cmd.SKUID == 0 || cmd.SKUID > 9007199254740991 || cmd.OperatorID == 0 ||
+	// 库存 ID 限制在 JavaScript 安全整数范围；非零操作人仅检查存在性格式，不代替权限认证。
+	if !requestIDPattern.MatchString(cmd.RequestID) || cmd.InventoryID == 0 || cmd.InventoryID > 9007199254740991 || cmd.OperatorID == 0 ||
 		!utf8.ValidString(cmd.Reason) || utf8.RuneCountInString(cmd.Reason) > 1000 {
 		return errInvalid
 	}

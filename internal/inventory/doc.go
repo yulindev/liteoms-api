@@ -1,4 +1,4 @@
-// Package inventory 管理单仓 SKU 库存，数量单位为整数件。
+// Package inventory 管理多仓 SKU 库存，数量单位为整数件。
 //
 // 完整学习说明见仓库 docs/inventory-design.md，包含分层图、事务流程图、
 // 幂等并发时序、数据模型、具体操作示例及测试阅读路线。
@@ -14,7 +14,7 @@
 //
 // 查询：HTTP 参数转换 → 服务校验 → SQL 查询 → 计算可用库存 → JSON。
 // 实际库存 on_hand 表示在库数量；reserved 表示已预留数量；
-// available = on_hand - reserved，只计算、不单独保存。首版不提供预留修改入口。
+// available = on_hand - reserved，只计算、不单独保存。预留由订单事务通过 fulfillment.go 修改，不开放任意预留写接口。
 //
 // 写入：认证和管理员角色检查 → 正文解析 → 命令校验 → 请求占用 →
 // 库存行锁 → 数量和版本校验 → 库存、流水及首次响应一起提交。
@@ -22,7 +22,7 @@
 // 请求占用、库存和流水属于同一个事务，失败时回滚，不留下部分业务写入。
 //
 // 事务集成测试使用独立临时 MySQL 数据库；需要设置 LITEOMS_TEST_DSN。
-// 纯规则测试不需要数据库。当前模块不实现订单预留、出库和多仓。
+// 纯规则测试不需要数据库。订单预留、释放和出库接收调用方事务，参见 fulfillment.go 和 docs/fulfillment-design.md。
 //
 // 测试阅读入口：
 //   - operation_test.go：补货加法、溢出、盘点版本及预留下限。

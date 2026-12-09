@@ -17,9 +17,10 @@ type Handler struct{ DB *sql.DB }
 func (h Handler) Register(router *gin.Engine, authentication auth.Handler) {
 	group := router.Group("/inventory", authentication.Authenticate()) // group 统一校验登录。
 	group.GET("", h.list)
-	group.GET("/:skuId/movements", h.movements)
-	group.POST("/:skuId/receipts", auth.RequireRole("admin"), h.write("receipt"))
-	group.POST("/:skuId/adjustments", auth.RequireRole("admin"), h.write("adjustment"))
+	group.POST("", auth.RequireRole("admin"), h.admit)
+	group.GET("/:inventoryId/movements", h.movements)
+	group.POST("/:inventoryId/receipts", auth.RequireRole("admin"), h.write("receipt"))
+	group.POST("/:inventoryId/adjustments", auth.RequireRole("admin"), h.write("adjustment"))
 }
 
 // parsePage 只负责字符串转换，参数范围由服务层校验。
@@ -43,8 +44,17 @@ func (h Handler) list(c *gin.Context) {
 		queryError(c, err)
 		return
 	}
+	warehouseID := uint64(0)
+	if value := c.Query("warehouse_id"); value != "" {
+		var e error
+		warehouseID, e = strconv.ParseUint(value, 10, 53)
+		if e != nil || warehouseID == 0 {
+			queryError(c, errQueryFilter)
+			return
+		}
+	}
 	service := queryService{DB: h.DB} // service 编排查询。
-	out, err := service.list(c.Request.Context(), stockQuery{pageQuery: page, Name: c.Query("name"), SKUCode: c.Query("sku_code")})
+	out, err := service.list(c.Request.Context(), stockQuery{pageQuery: page, Name: c.Query("name"), SKUCode: c.Query("sku_code"), WarehouseID: warehouseID})
 	if err != nil {
 		queryError(c, err)
 		return
@@ -59,7 +69,7 @@ func (h Handler) movements(c *gin.Context) {
 		queryError(c, err)
 		return
 	}
-	id, err := strconv.ParseUint(c.Param("skuId"), 10, 53) // id 为 SKU 标识。
+	id, err := strconv.ParseUint(c.Param("inventoryId"), 10, 53) // id 为库存标识。
 	if err != nil {
 		queryError(c, errQuerySKU)
 		return

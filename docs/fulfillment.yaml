@@ -1,0 +1,1448 @@
+"openapi": "3.0.3"
+"info":
+  "title": "LiteOMS 多仓与手工订单 API"
+  "version": "0.2.0"
+  "description": "时间为 UTC，金额为分。写正文最多 64 KiB，拒绝未知字段与多段 JSON。订单相同请求号和规范化内容重放首次结果；同键异参 409。"
+"paths":
+  "/warehouses":
+    "get":
+      "summary": "登录用户分页查询仓库"
+      "security":
+        -
+          "sessionCookie": []
+      "parameters":
+        -
+          "name": "page"
+          "in": "query"
+          "schema":
+            "type": "integer"
+            "minimum": 1
+            "maximum": 100000
+            "default": 1
+        -
+          "name": "page_size"
+          "in": "query"
+          "schema":
+            "type": "integer"
+            "minimum": 1
+            "maximum": 100
+            "default": 20
+      "responses":
+        "200":
+          "description": "成功；写请求重放返回首次表示"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required":
+                  - "items"
+                  - "total"
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/Warehouse"
+                  "total":
+                    "type": "integer"
+                    "minimum": 0
+                  "page":
+                    "type": "integer"
+                    "minimum": 0
+                  "page_size":
+                    "type": "integer"
+                    "minimum": 0
+        "400":
+          "description": "invalid_request：参数或正文不合法"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "401":
+          "description": "未登录，认证中间件返回 error"
+        "403":
+          "description": "权限不足，认证中间件或业务返回 error"
+        "404":
+          "description": "not_found：目标不存在"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "409":
+          "description": "状态、唯一键或幂等冲突，见设计文档错误说明"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "500":
+          "description": "internal_error：隐藏内部细节；写请求结果未知时保留原请求重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "503":
+          "description": "busy：死锁或锁超时，原请求可重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+    "post":
+      "summary": "管理员创建仓库，第一座仓库自动设为默认"
+      "security":
+        -
+          "sessionCookie": []
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/WarehouseInput"
+      "responses":
+        "200":
+          "description": "成功；写请求重放返回首次表示"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required":
+                  - "id"
+                "properties":
+                  "id":
+                    "type": "integer"
+                    "minimum": 1
+                    "maximum": 9007199254740991
+        "400":
+          "description": "invalid_request：参数或正文不合法"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "401":
+          "description": "未登录，认证中间件返回 error"
+        "403":
+          "description": "权限不足，认证中间件或业务返回 error"
+        "404":
+          "description": "not_found：目标不存在"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "409":
+          "description": "状态、唯一键或幂等冲突，见设计文档错误说明"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "500":
+          "description": "internal_error：隐藏内部细节；写请求结果未知时保留原请求重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "503":
+          "description": "busy：死锁或锁超时，原请求可重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+  "/warehouses/{id}":
+    "parameters":
+      -
+        "name": "id"
+        "in": "path"
+        "required": true
+        "schema":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 9007199254740991
+    "put":
+      "summary": "管理员完整替换仓库名称和编码表示，编码不可修改"
+      "security":
+        -
+          "sessionCookie": []
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/WarehouseInput"
+      "responses":
+        "200":
+          "description": "成功；写请求重放返回首次表示"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required":
+                  - "id"
+                "properties":
+                  "id":
+                    "type": "integer"
+                    "minimum": 1
+                    "maximum": 9007199254740991
+        "400":
+          "description": "invalid_request：参数或正文不合法"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "401":
+          "description": "未登录，认证中间件返回 error"
+        "403":
+          "description": "权限不足，认证中间件或业务返回 error"
+        "404":
+          "description": "not_found：目标不存在"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "409":
+          "description": "状态、唯一键或幂等冲突，见设计文档错误说明"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "500":
+          "description": "internal_error：隐藏内部细节；写请求结果未知时保留原请求重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "503":
+          "description": "busy：死锁或锁超时，原请求可重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+  "/warehouses/{id}/status":
+    "parameters":
+      -
+        "name": "id"
+        "in": "path"
+        "required": true
+        "schema":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 9007199254740991
+    "put":
+      "summary": "管理员替换启停状态，默认仓库不可停用"
+      "security":
+        -
+          "sessionCookie": []
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "required":
+                - "status"
+              "properties":
+                "status":
+                  "type": "string"
+                  "enum":
+                    - "active"
+                    - "inactive"
+              "additionalProperties": false
+      "responses":
+        "200":
+          "description": "成功；写请求重放返回首次表示"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required":
+                  - "message"
+                "properties":
+                  "message":
+                    "type": "string"
+        "400":
+          "description": "invalid_request：参数或正文不合法"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "401":
+          "description": "未登录，认证中间件返回 error"
+        "403":
+          "description": "权限不足，认证中间件或业务返回 error"
+        "404":
+          "description": "not_found：目标不存在"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "409":
+          "description": "状态、唯一键或幂等冲突，见设计文档错误说明"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "500":
+          "description": "internal_error：隐藏内部细节；写请求结果未知时保留原请求重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "503":
+          "description": "busy：死锁或锁超时，原请求可重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+  "/warehouses/{id}/default":
+    "parameters":
+      -
+        "name": "id"
+        "in": "path"
+        "required": true
+        "schema":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 9007199254740991
+    "put":
+      "summary": "管理员设置唯一默认仓库，目标必须启用"
+      "security":
+        -
+          "sessionCookie": []
+      "responses":
+        "200":
+          "description": "成功；写请求重放返回首次表示"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required":
+                  - "message"
+                "properties":
+                  "message":
+                    "type": "string"
+        "400":
+          "description": "invalid_request：参数或正文不合法"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "401":
+          "description": "未登录，认证中间件返回 error"
+        "403":
+          "description": "权限不足，认证中间件或业务返回 error"
+        "404":
+          "description": "not_found：目标不存在"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "409":
+          "description": "状态、唯一键或幂等冲突，见设计文档错误说明"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "500":
+          "description": "internal_error：隐藏内部细节；写请求结果未知时保留原请求重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "503":
+          "description": "busy：死锁或锁超时，原请求可重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+  "/skus":
+    "get":
+      "summary": "登录用户按商品名、规格名、SKU 编码字面关键词查询"
+      "security":
+        -
+          "sessionCookie": []
+      "parameters":
+        -
+          "name": "page"
+          "in": "query"
+          "schema":
+            "type": "integer"
+            "minimum": 1
+            "maximum": 100000
+            "default": 1
+        -
+          "name": "page_size"
+          "in": "query"
+          "schema":
+            "type": "integer"
+            "minimum": 1
+            "maximum": 100
+            "default": 20
+        -
+          "name": "keyword"
+          "in": "query"
+          "schema":
+            "type": "string"
+            "maxLength": 200
+      "responses":
+        "200":
+          "description": "成功；写请求重放返回首次表示"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required":
+                  - "items"
+                  - "total"
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/SKU"
+                  "total":
+                    "type": "integer"
+                    "minimum": 0
+                  "page":
+                    "type": "integer"
+                    "minimum": 0
+                  "page_size":
+                    "type": "integer"
+                    "minimum": 0
+        "400":
+          "description": "invalid_request：参数或正文不合法"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "401":
+          "description": "未登录，认证中间件返回 error"
+        "403":
+          "description": "权限不足，认证中间件或业务返回 error"
+        "404":
+          "description": "not_found：目标不存在"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "409":
+          "description": "状态、唯一键或幂等冲突，见设计文档错误说明"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "500":
+          "description": "internal_error：隐藏内部细节；写请求结果未知时保留原请求重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "503":
+          "description": "busy：死锁或锁超时，原请求可重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+  "/products/{id}/skus":
+    "parameters":
+      -
+        "name": "id"
+        "in": "path"
+        "required": true
+        "schema":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 9007199254740991
+    "get":
+      "summary": "登录用户查询商品规格"
+      "security":
+        -
+          "sessionCookie": []
+      "parameters":
+        -
+          "name": "page"
+          "in": "query"
+          "schema":
+            "type": "integer"
+            "minimum": 1
+            "maximum": 100000
+            "default": 1
+        -
+          "name": "page_size"
+          "in": "query"
+          "schema":
+            "type": "integer"
+            "minimum": 1
+            "maximum": 100
+            "default": 20
+        -
+          "name": "keyword"
+          "in": "query"
+          "schema":
+            "type": "string"
+            "maxLength": 200
+      "responses":
+        "200":
+          "description": "成功；写请求重放返回首次表示"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required":
+                  - "items"
+                  - "total"
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/SKU"
+                  "total":
+                    "type": "integer"
+                    "minimum": 0
+                  "page":
+                    "type": "integer"
+                    "minimum": 0
+                  "page_size":
+                    "type": "integer"
+                    "minimum": 0
+        "400":
+          "description": "invalid_request：参数或正文不合法"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "401":
+          "description": "未登录，认证中间件返回 error"
+        "403":
+          "description": "权限不足，认证中间件或业务返回 error"
+        "404":
+          "description": "not_found：目标不存在"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "409":
+          "description": "状态、唯一键或幂等冲突，见设计文档错误说明"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "500":
+          "description": "internal_error：隐藏内部细节；写请求结果未知时保留原请求重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "503":
+          "description": "busy：死锁或锁超时，原请求可重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+    "post":
+      "summary": "管理员新增全局 SKU，不创建库存"
+      "security":
+        -
+          "sessionCookie": []
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/SKUInput"
+      "responses":
+        "200":
+          "description": "成功；写请求重放返回首次表示"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required":
+                  - "id"
+                "properties":
+                  "id":
+                    "type": "integer"
+                    "minimum": 1
+                    "maximum": 9007199254740991
+        "400":
+          "description": "invalid_request：参数或正文不合法"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "401":
+          "description": "未登录，认证中间件返回 error"
+        "403":
+          "description": "权限不足，认证中间件或业务返回 error"
+        "404":
+          "description": "not_found：目标不存在"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "409":
+          "description": "状态、唯一键或幂等冲突，见设计文档错误说明"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "500":
+          "description": "internal_error：隐藏内部细节；写请求结果未知时保留原请求重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "503":
+          "description": "busy：死锁或锁超时，原请求可重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+  "/products/{id}/skus/{skuId}":
+    "parameters":
+      -
+        "name": "id"
+        "in": "path"
+        "required": true
+        "schema":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 9007199254740991
+      -
+        "name": "skuId"
+        "in": "path"
+        "required": true
+        "schema":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 9007199254740991
+    "put":
+      "summary": "管理员完整替换规格名称、单价和状态；编码不可改"
+      "security":
+        -
+          "sessionCookie": []
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/SKUInput"
+      "responses":
+        "200":
+          "description": "成功；写请求重放返回首次表示"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required":
+                  - "id"
+                "properties":
+                  "id":
+                    "type": "integer"
+                    "minimum": 1
+                    "maximum": 9007199254740991
+        "400":
+          "description": "invalid_request：参数或正文不合法"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "401":
+          "description": "未登录，认证中间件返回 error"
+        "403":
+          "description": "权限不足，认证中间件或业务返回 error"
+        "404":
+          "description": "not_found：目标不存在"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "409":
+          "description": "状态、唯一键或幂等冲突，见设计文档错误说明"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "500":
+          "description": "internal_error：隐藏内部细节；写请求结果未知时保留原请求重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "503":
+          "description": "busy：死锁或锁超时，原请求可重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+  "/inventory":
+    "post":
+      "summary": "管理员将 SKU 加入启用仓库，只创建零库存；重复组合返回原 ID"
+      "security":
+        -
+          "sessionCookie": []
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/Admission"
+      "responses":
+        "200":
+          "description": "成功；写请求重放返回首次表示"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required":
+                  - "id"
+                "properties":
+                  "id":
+                    "type": "integer"
+                    "minimum": 1
+                    "maximum": 9007199254740991
+        "400":
+          "description": "invalid_request：参数或正文不合法"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "401":
+          "description": "未登录，认证中间件返回 error"
+        "403":
+          "description": "权限不足，认证中间件或业务返回 error"
+        "404":
+          "description": "not_found：目标不存在"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "409":
+          "description": "状态、唯一键或幂等冲突，见设计文档错误说明"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "500":
+          "description": "internal_error：隐藏内部细节；写请求结果未知时保留原请求重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "503":
+          "description": "busy：死锁或锁超时，原请求可重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+  "/orders":
+    "get":
+      "summary": "管理员查询全部订单，操作员只能查询自己创建的订单"
+      "security":
+        -
+          "sessionCookie": []
+      "parameters":
+        -
+          "name": "page"
+          "in": "query"
+          "schema":
+            "type": "integer"
+            "minimum": 1
+            "maximum": 100000
+            "default": 1
+        -
+          "name": "page_size"
+          "in": "query"
+          "schema":
+            "type": "integer"
+            "minimum": 1
+            "maximum": 100
+            "default": 20
+        -
+          "name": "status"
+          "in": "query"
+          "schema":
+            "type": "string"
+            "enum":
+              - "pending"
+              - "cancelled"
+              - "shipped"
+        -
+          "name": "order_no"
+          "in": "query"
+          "schema":
+            "type": "string"
+            "maxLength": 64
+        -
+          "name": "warehouse_id"
+          "in": "query"
+          "schema":
+            "type": "integer"
+            "minimum": 1
+            "maximum": 9007199254740991
+      "responses":
+        "200":
+          "description": "成功；写请求重放返回首次表示"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required":
+                  - "items"
+                  - "total"
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/Order"
+                  "total":
+                    "type": "integer"
+                    "minimum": 0
+                  "page":
+                    "type": "integer"
+                    "minimum": 0
+                  "page_size":
+                    "type": "integer"
+                    "minimum": 0
+        "400":
+          "description": "invalid_request：参数或正文不合法"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "401":
+          "description": "未登录，认证中间件返回 error"
+        "403":
+          "description": "权限不足，认证中间件或业务返回 error"
+        "404":
+          "description": "not_found：目标不存在"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "409":
+          "description": "状态、唯一键或幂等冲突，见设计文档错误说明"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "500":
+          "description": "internal_error：隐藏内部细节；写请求结果未知时保留原请求重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "503":
+          "description": "busy：死锁或锁超时，原请求可重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+    "post":
+      "summary": "创建单仓整单订单并立即预留；最多 50 个不同 SKU；价格由后端计算"
+      "security":
+        -
+          "sessionCookie": []
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/CreateOrder"
+      "responses":
+        "200":
+          "description": "成功；写请求重放返回首次表示"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Order"
+        "400":
+          "description": "invalid_request：参数或正文不合法"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "401":
+          "description": "未登录，认证中间件返回 error"
+        "403":
+          "description": "权限不足，认证中间件或业务返回 error"
+        "404":
+          "description": "not_found：目标不存在"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "409":
+          "description": "状态、唯一键或幂等冲突，见设计文档错误说明"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "500":
+          "description": "internal_error：隐藏内部细节；写请求结果未知时保留原请求重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "503":
+          "description": "busy：死锁或锁超时，原请求可重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+  "/orders/{id}":
+    "parameters":
+      -
+        "name": "id"
+        "in": "path"
+        "required": true
+        "schema":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 9007199254740991
+    "get":
+      "summary": "按权限读取快照、数量、事件和发货记录"
+      "security":
+        -
+          "sessionCookie": []
+      "responses":
+        "200":
+          "description": "成功；写请求重放返回首次表示"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/OrderDetail"
+        "400":
+          "description": "invalid_request：参数或正文不合法"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "401":
+          "description": "未登录，认证中间件返回 error"
+        "403":
+          "description": "权限不足，认证中间件或业务返回 error"
+        "404":
+          "description": "not_found：目标不存在"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "409":
+          "description": "状态、唯一键或幂等冲突，见设计文档错误说明"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "500":
+          "description": "internal_error：隐藏内部细节；写请求结果未知时保留原请求重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "503":
+          "description": "busy：死锁或锁超时，原请求可重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+  "/orders/{id}/cancellations":
+    "parameters":
+      -
+        "name": "id"
+        "in": "path"
+        "required": true
+        "schema":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 9007199254740991
+    "post":
+      "summary": "整单取消并释放本订单预留；重复同原因取消不再释放；已发货冲突"
+      "security":
+        -
+          "sessionCookie": []
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/CancelOrder"
+      "responses":
+        "200":
+          "description": "成功；写请求重放返回首次表示"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Order"
+        "400":
+          "description": "invalid_request：参数或正文不合法"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "401":
+          "description": "未登录，认证中间件返回 error"
+        "403":
+          "description": "权限不足，认证中间件或业务返回 error"
+        "404":
+          "description": "not_found：目标不存在"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "409":
+          "description": "状态、唯一键或幂等冲突，见设计文档错误说明"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "500":
+          "description": "internal_error：隐藏内部细节；写请求结果未知时保留原请求重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "503":
+          "description": "busy：死锁或锁超时，原请求可重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+  "/orders/{id}/shipments":
+    "parameters":
+      -
+        "name": "id"
+        "in": "path"
+        "required": true
+        "schema":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 9007199254740991
+    "post":
+      "summary": "管理员整单发货，现有量与预留量同时扣减；换键重复发货返回已有订单结果"
+      "security":
+        -
+          "sessionCookie": []
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/ShipOrder"
+      "responses":
+        "200":
+          "description": "成功；写请求重放返回首次表示"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Order"
+        "400":
+          "description": "invalid_request：参数或正文不合法"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "401":
+          "description": "未登录，认证中间件返回 error"
+        "403":
+          "description": "权限不足，认证中间件或业务返回 error"
+        "404":
+          "description": "not_found：目标不存在"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "409":
+          "description": "状态、唯一键或幂等冲突，见设计文档错误说明"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "500":
+          "description": "internal_error：隐藏内部细节；写请求结果未知时保留原请求重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+        "503":
+          "description": "busy：死锁或锁超时，原请求可重试"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Error"
+"components":
+  "securitySchemes":
+    "sessionCookie":
+      "type": "apiKey"
+      "in": "cookie"
+      "name": "liteoms_session"
+  "schemas":
+    "ID":
+      "type": "integer"
+      "minimum": 1
+      "maximum": 9007199254740991
+    "RequestID":
+      "type": "string"
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+    "Warehouse":
+      "type": "object"
+      "required":
+        - "id"
+        - "code"
+        - "name"
+        - "status"
+        - "is_default"
+      "properties":
+        "id":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 9007199254740991
+        "code":
+          "type": "string"
+          "maxLength": 64
+        "name":
+          "type": "string"
+          "maxLength": 200
+        "status":
+          "type": "string"
+          "enum":
+            - "active"
+            - "inactive"
+        "is_default":
+          "type": "boolean"
+    "WarehouseInput":
+      "type": "object"
+      "required":
+        - "code"
+        - "name"
+      "properties":
+        "code":
+          "type": "string"
+          "maxLength": 64
+          "minLength": 1
+        "name":
+          "type": "string"
+          "maxLength": 200
+          "minLength": 1
+      "additionalProperties": false
+    "SKU":
+      "type": "object"
+      "required":
+        - "id"
+        - "product_id"
+        - "product_name"
+        - "sku_code"
+        - "name"
+        - "price"
+        - "status"
+      "properties":
+        "id":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 9007199254740991
+        "product_id":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 9007199254740991
+        "product_name":
+          "type": "string"
+          "maxLength": 200
+        "sku_code":
+          "type": "string"
+          "maxLength": 64
+        "name":
+          "type": "string"
+          "maxLength": 200
+        "price":
+          "type": "integer"
+          "minimum": 0
+          "maximum": 100000000000
+        "status":
+          "type": "string"
+          "enum":
+            - "active"
+            - "inactive"
+    "SKUInput":
+      "type": "object"
+      "required":
+        - "sku_code"
+        - "name"
+        - "price"
+        - "status"
+      "properties":
+        "sku_code":
+          "type": "string"
+          "maxLength": 64
+          "minLength": 1
+        "name":
+          "type": "string"
+          "maxLength": 200
+          "minLength": 1
+        "price":
+          "type": "integer"
+          "minimum": 0
+          "maximum": 100000000000
+        "status":
+          "type": "string"
+          "enum":
+            - "active"
+            - "inactive"
+      "additionalProperties": false
+    "Admission":
+      "type": "object"
+      "required":
+        - "warehouse_id"
+        - "sku_id"
+      "properties":
+        "warehouse_id":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 9007199254740991
+        "sku_id":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 9007199254740991
+      "additionalProperties": false
+    "CreateOrder":
+      "type": "object"
+      "required":
+        - "request_id"
+        - "warehouse_id"
+        - "items"
+      "properties":
+        "request_id":
+          "$ref": "#/components/schemas/RequestID"
+        "warehouse_id":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 9007199254740991
+        "customer_reference":
+          "type": "string"
+          "maxLength": 200
+        "remark":
+          "type": "string"
+          "maxLength": 1000
+        "items":
+          "type": "array"
+          "items":
+            "type": "object"
+            "required":
+              - "sku_id"
+              - "quantity"
+            "properties":
+              "sku_id":
+                "type": "integer"
+                "minimum": 1
+                "maximum": 9007199254740991
+              "quantity":
+                "type": "integer"
+                "minimum": 1
+                "maximum": 100000
+            "additionalProperties": false
+          "minItems": 1
+          "maxItems": 50
+      "additionalProperties": false
+    "CancelOrder":
+      "type": "object"
+      "required":
+        - "request_id"
+        - "reason"
+      "properties":
+        "request_id":
+          "$ref": "#/components/schemas/RequestID"
+        "reason":
+          "type": "string"
+          "maxLength": 1000
+          "minLength": 1
+      "additionalProperties": false
+    "ShipOrder":
+      "type": "object"
+      "required":
+        - "request_id"
+      "properties":
+        "request_id":
+          "$ref": "#/components/schemas/RequestID"
+      "additionalProperties": false
+    "Order":
+      "type": "object"
+      "required":
+        - "id"
+        - "order_no"
+        - "warehouse_id"
+        - "warehouse_name"
+        - "created_by"
+        - "customer_reference"
+        - "remark"
+        - "currency"
+        - "total_amount"
+        - "status"
+        - "version"
+        - "created_at"
+      "properties":
+        "id":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 9007199254740991
+        "order_no":
+          "type": "string"
+          "maxLength": 64
+        "warehouse_id":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 9007199254740991
+        "warehouse_name":
+          "type": "string"
+          "maxLength": 200
+        "created_by":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 9007199254740991
+        "customer_reference":
+          "type": "string"
+          "maxLength": 200
+        "remark":
+          "type": "string"
+          "maxLength": 1000
+        "currency":
+          "type": "string"
+          "enum":
+            - "CNY"
+        "total_amount":
+          "type": "integer"
+          "minimum": 0
+          "maximum": 9007199254740991
+        "status":
+          "type": "string"
+          "enum":
+            - "pending"
+            - "cancelled"
+            - "shipped"
+        "version":
+          "type": "integer"
+          "minimum": 0
+          "maximum": 9007199254740991
+        "created_at":
+          "type": "string"
+          "format": "date-time"
+    "OrderItem":
+      "type": "object"
+      "required":
+        - "id"
+        - "sku_id"
+        - "product_name"
+        - "sku_name"
+        - "sku_code"
+        - "price"
+        - "quantity"
+        - "remaining_reserved"
+        - "released_quantity"
+        - "consumed_quantity"
+      "properties":
+        "id":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 9007199254740991
+        "sku_id":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 9007199254740991
+        "product_name":
+          "type": "string"
+          "maxLength": 200
+        "sku_name":
+          "type": "string"
+          "maxLength": 200
+        "sku_code":
+          "type": "string"
+          "maxLength": 64
+        "price":
+          "type": "integer"
+          "minimum": 0
+          "maximum": 100000000000
+        "quantity":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 100000
+        "remaining_reserved":
+          "type": "integer"
+          "minimum": 0
+        "released_quantity":
+          "type": "integer"
+          "minimum": 0
+        "consumed_quantity":
+          "type": "integer"
+          "minimum": 0
+    "Shipment":
+      "type": "object"
+      "required":
+        - "id"
+        - "operator_id"
+        - "created_at"
+      "properties":
+        "id":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 9007199254740991
+        "operator_id":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 9007199254740991
+        "created_at":
+          "type": "string"
+          "format": "date-time"
+    "Event":
+      "type": "object"
+      "required":
+        - "id"
+        - "type"
+        - "operator_id"
+        - "reason"
+        - "created_at"
+      "properties":
+        "id":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 9007199254740991
+        "type":
+          "type": "string"
+          "enum":
+            - "created"
+            - "cancelled"
+            - "shipped"
+        "operator_id":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 9007199254740991
+        "reason":
+          "type": "string"
+          "maxLength": 1000
+        "created_at":
+          "type": "string"
+          "format": "date-time"
+    "OrderDetail":
+      "allOf":
+        -
+          "$ref": "#/components/schemas/Order"
+        -
+          "type": "object"
+          "required":
+            - "items"
+            - "shipments"
+            - "events"
+          "properties":
+            "items":
+              "type": "array"
+              "items":
+                "$ref": "#/components/schemas/OrderItem"
+            "shipments":
+              "type": "array"
+              "items":
+                "$ref": "#/components/schemas/Shipment"
+            "events":
+              "type": "array"
+              "items":
+                "$ref": "#/components/schemas/Event"
+    "Error":
+      "type": "object"
+      "required":
+        - "code"
+        - "error"
+      "properties":
+        "code":
+          "type": "string"
+        "error":
+          "type": "string"

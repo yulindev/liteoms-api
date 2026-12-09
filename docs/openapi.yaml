@@ -3,14 +3,36 @@ info:
   title: LiteOMS API
   version: 0.1.0
 paths:
+  /warehouses:
+    $ref: './fulfillment.yaml#/paths/~1warehouses'
+  /warehouses/{id}:
+    $ref: './fulfillment.yaml#/paths/~1warehouses~1{id}'
+  /warehouses/{id}/status:
+    $ref: './fulfillment.yaml#/paths/~1warehouses~1{id}~1status'
+  /warehouses/{id}/default:
+    $ref: './fulfillment.yaml#/paths/~1warehouses~1{id}~1default'
+  /skus:
+    $ref: './fulfillment.yaml#/paths/~1skus'
+  /products/{id}/skus:
+    $ref: './fulfillment.yaml#/paths/~1products~1{id}~1skus'
+  /products/{id}/skus/{skuId}:
+    $ref: './fulfillment.yaml#/paths/~1products~1{id}~1skus~1{skuId}'
+  /orders:
+    $ref: './fulfillment.yaml#/paths/~1orders'
+  /orders/{id}:
+    $ref: './fulfillment.yaml#/paths/~1orders~1{id}'
+  /orders/{id}/cancellations:
+    $ref: './fulfillment.yaml#/paths/~1orders~1{id}~1cancellations'
+  /orders/{id}/shipments:
+    $ref: './fulfillment.yaml#/paths/~1orders~1{id}~1shipments'
   /inventory:
     $ref: './inventory.yaml#/paths/~1inventory'
-  /inventory/{skuId}/movements:
-    $ref: './inventory.yaml#/paths/~1inventory~1{skuId}~1movements'
-  /inventory/{skuId}/receipts:
-    $ref: './inventory.yaml#/paths/~1inventory~1{skuId}~1receipts'
-  /inventory/{skuId}/adjustments:
-    $ref: './inventory.yaml#/paths/~1inventory~1{skuId}~1adjustments'
+  /inventory/{inventoryId}/movements:
+    $ref: './inventory.yaml#/paths/~1inventory~1{inventoryId}~1movements'
+  /inventory/{inventoryId}/receipts:
+    $ref: './inventory.yaml#/paths/~1inventory~1{inventoryId}~1receipts'
+  /inventory/{inventoryId}/adjustments:
+    $ref: './inventory.yaml#/paths/~1inventory~1{inventoryId}~1adjustments'
   /products:
     get:
       description: 登录用户查询商品及默认 SKU，按名称字面匹配，包含草稿和下架商品。
@@ -99,7 +121,7 @@ paths:
         '404': { description: 商品不存在 }
         '500': { description: 服务暂时不可用 }
   /products/{id}/status:
-    patch:
+    put:
       description: 管理员设置商品状态，SKU 状态保持不变。
       security: [{ sessionCookie: [] }]
       parameters:

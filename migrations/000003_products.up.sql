@@ -6,6 +6,7 @@ CREATE TABLE products (
     status VARCHAR(20) NOT NULL DEFAULT 'draft',
     created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    CHECK (status IN ('draft','active','inactive')),
     UNIQUE KEY products_code_unique (product_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -18,6 +19,8 @@ CREATE TABLE product_skus (
     status VARCHAR(20) NOT NULL DEFAULT 'active',
     created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    CHECK (price <= 100000000000),
+    CHECK (status IN ('active','inactive')),
     UNIQUE KEY product_skus_code_unique (sku_code),
     KEY product_skus_product_id (product_id),
     CONSTRAINT product_skus_product_fk FOREIGN KEY (product_id) REFERENCES products(id)

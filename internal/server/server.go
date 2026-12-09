@@ -8,8 +8,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/yulindev/liteoms-api/internal/auth"
 	"github.com/yulindev/liteoms-api/internal/inventory"
+	"github.com/yulindev/liteoms-api/internal/order"
 	"github.com/yulindev/liteoms-api/internal/product"
 	"github.com/yulindev/liteoms-api/internal/user"
+	"github.com/yulindev/liteoms-api/internal/warehouse"
 )
 
 // NewHandler 创建健康检查路由和异常恢复中间件。
@@ -30,6 +32,8 @@ func NewHandler(logger *slog.Logger, db *sql.DB, secureCookie bool) http.Handler
 		(user.Handler{DB: db}).Register(router, authentication)
 		(product.Handler{DB: db}).Register(router, authentication)
 		(inventory.Handler{DB: db}).Register(router, authentication)
+		(warehouse.Handler{DB: db}).Register(router, authentication)
+		(order.Handler{DB: db}).Register(router, authentication)
 	}
 	return router
 }

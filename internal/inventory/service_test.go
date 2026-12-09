@@ -72,7 +72,8 @@ func inventoryDB(t *testing.T) *sql.DB {
 		"INSERT INTO users (id,username,password_hash,role,status) VALUES (1,'admin','test-only','admin','active')",
 		"INSERT INTO products (id,product_code,name) VALUES (1,'P1','测试')",
 		"INSERT INTO product_skus (id,product_id,sku_code,name,price) VALUES (1,1,'S1','默认',100)",
-		"INSERT INTO inventory (sku_id) VALUES (1)",
+		"INSERT INTO warehouses (id,code,name) VALUES (1,'W1','测试仓')",
+		"INSERT INTO inventory (warehouse_id,sku_id) VALUES (1,1)",
 	} {
 		if _, err = db.Exec(statement); err != nil {
 			t.Fatal(err)
@@ -92,7 +93,7 @@ func TestInventoryTransactions(t *testing.T) {
 		var stock int64
 		var version uint64
 		var movements, requests int
-		if err := db.QueryRow("SELECT on_hand,version FROM inventory WHERE sku_id=1").Scan(&stock, &version); err != nil {
+		if err := db.QueryRow("SELECT on_hand,version FROM inventory WHERE id=1").Scan(&stock, &version); err != nil {
 			t.Fatal(err)
 		}
 		if err := db.QueryRow("SELECT COUNT(*) FROM inventory_movements").Scan(&movements); err != nil {
@@ -105,7 +106,7 @@ func TestInventoryTransactions(t *testing.T) {
 			t.Fatalf("库存=%d 版本=%d 流水=%d 请求=%d", stock, version, movements, requests)
 		}
 	}
-	base := command{RequestID: "receipt", SKUID: 1, OperatorID: 1, Kind: "receipt", Quantity: 5}
+	base := command{RequestID: "receipt", InventoryID: 1, OperatorID: 1, Kind: "receipt", Quantity: 5}
 	first, err := execute(ctx, db, base)
 	if err != nil {
 		t.Fatal(err)
@@ -120,7 +121,7 @@ func TestInventoryTransactions(t *testing.T) {
 	if _, err = execute(ctx, db, conflict); !errors.Is(err, errConflict) {
 		t.Fatalf("应报告幂等冲突: %v", err)
 	}
-	adjust := command{RequestID: "adjust", SKUID: 1, OperatorID: 1, Kind: "adjustment", Quantity: 3, Version: 1, Reason: "盘点"}
+	adjust := command{RequestID: "adjust", InventoryID: 1, OperatorID: 1, Kind: "adjustment", Quantity: 3, Version: 1, Reason: "盘点"}
 	adjusted, err := execute(ctx, db, adjust)
 	if err != nil {
 		t.Fatal(err)
@@ -199,7 +200,7 @@ func TestInventoryTransactions(t *testing.T) {
 func TestRequestDigestV1Replay(t *testing.T) {
 	db := inventoryDB(t) // db 是本测试专用数据库。
 	ctx := context.Background()
-	cmd := command{RequestID: "v1-receipt", SKUID: 1, OperatorID: 1, Kind: "receipt", Quantity: 5} // cmd 为 V1 补货。
+	cmd := command{RequestID: "v1-receipt", InventoryID: 1, OperatorID: 1, Kind: "receipt", Quantity: 5} // cmd 为 V1 补货。
 	first, err := execute(ctx, db, cmd)
 	if err != nil {
 		t.Fatal(err)
@@ -230,7 +231,7 @@ func TestRequestDigestV1Replay(t *testing.T) {
 		t.Fatalf("未拒绝不匹配摘要: %v", err)
 	}
 	var stock, movements int64 // stock 和 movements 确认重放未二次写入。
-	if err := db.QueryRow("SELECT on_hand FROM inventory WHERE sku_id=1").Scan(&stock); err != nil {
+	if err := db.QueryRow("SELECT on_hand FROM inventory WHERE id=1").Scan(&stock); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.QueryRow("SELECT COUNT(*) FROM inventory_movements").Scan(&movements); err != nil {

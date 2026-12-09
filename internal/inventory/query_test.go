@@ -17,7 +17,7 @@ func TestInventoryQueries(t *testing.T) {
 		"UPDATE products SET name='测试%_!' WHERE id=1",
 		"UPDATE inventory SET on_hand=10,reserved=3 WHERE sku_id=1",
 		"INSERT INTO product_skus (id,product_id,sku_code,name,price) VALUES (2,1,'S%_!','第二规格',100)",
-		"INSERT INTO inventory (sku_id) VALUES (2)",
+		"INSERT INTO inventory (warehouse_id,sku_id) VALUES (1,2)",
 	} {
 		if _, err := db.Exec(statement); err != nil {
 			t.Fatal(err)
@@ -25,7 +25,7 @@ func TestInventoryQueries(t *testing.T) {
 	}
 	service := queryService{DB: db} // service 为无 HTTP 依赖的查询入口。
 	page, err := service.list(context.Background(), stockQuery{pageQuery: pageQuery{Page: 1, PageSize: 1}, Name: "%_!"})
-	if err != nil || page.Total != 2 || len(page.Items) != 1 || page.Items[0].SKUID != 2 {
+	if err != nil || page.Total != 2 || len(page.Items) != 1 || page.Items[0].InventoryID != 2 {
 		t.Fatalf("首分页=%+v 错误=%v", page, err)
 	}
 	page, err = service.list(context.Background(), stockQuery{pageQuery: pageQuery{Page: 2, PageSize: 1}})
@@ -33,13 +33,13 @@ func TestInventoryQueries(t *testing.T) {
 		t.Fatalf("次分页=%+v 错误=%v", page, err)
 	}
 	page, err = service.list(context.Background(), stockQuery{pageQuery: pageQuery{Page: 1, PageSize: 20}, SKUCode: "%_!"})
-	if err != nil || page.Total != 1 || page.Items[0].SKUID != 2 {
+	if err != nil || page.Total != 1 || page.Items[0].InventoryID != 2 {
 		t.Fatalf("SKU 字面匹配=%+v 错误=%v", page, err)
 	}
 	router := gin.New() // router 只用于验证查询适配器；登录校验由已有集成测试覆盖。
 	handler := Handler{DB: db}
 	router.GET("/inventory", handler.list)
-	router.GET("/inventory/:skuId/movements", handler.movements)
+	router.GET("/inventory/:inventoryId/movements", handler.movements)
 	get := func(path string, status int) *httptest.ResponseRecorder {
 		t.Helper()
 		out := httptest.NewRecorder() // out 收集 HTTP 响应。
@@ -64,7 +64,7 @@ func TestInventoryQueries(t *testing.T) {
 	}
 	// 写入两次操作后验证流水顺序、分页和 UTC 时间格式。
 	for i := 0; i < 2; i++ {
-		if _, err := execute(context.Background(), db, command{RequestID: []string{"query-a", "query-b"}[i], SKUID: 1, OperatorID: 1, Kind: "receipt", Quantity: 1}); err != nil {
+		if _, err := execute(context.Background(), db, command{RequestID: []string{"query-a", "query-b"}[i], InventoryID: 1, OperatorID: 1, Kind: "receipt", Quantity: 1}); err != nil {
 			t.Fatal(err)
 		}
 	}

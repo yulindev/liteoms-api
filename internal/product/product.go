@@ -20,11 +20,15 @@ type Handler struct{ DB *sql.DB }
 func (h Handler) Register(r *gin.Engine, a auth.Handler) {
 	g := r.Group("/products", a.Authenticate())
 	g.GET("", h.list)
+	r.GET("/skus", a.Authenticate(), h.listSKUs)
+	g.GET("/:id/skus", h.listSKUs)
+	g.POST("/:id/skus", auth.RequireRole("admin"), h.saveSKU)
+	g.PUT("/:id/skus/:skuId", auth.RequireRole("admin"), h.saveSKU)
 	g.GET("/:id", h.detail)
 	g.POST("", auth.RequireRole("admin"), h.create)
 	g.PUT("/:id", auth.RequireRole("admin"), h.update)
 	g.PATCH("/:id", auth.RequireRole("admin"), h.update)
-	g.PATCH("/:id/status", auth.RequireRole("admin"), h.status)
+	g.PUT("/:id/status", auth.RequireRole("admin"), h.status)
 }
 
 // input 是创建商品与默认 SKU 的输入；价格单位为分。
@@ -92,16 +96,6 @@ func (h Handler) create(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	// skuID 是新规格标识，库存与商品在同一事务内初始化。
-	skuID, err := result.LastInsertId()
-	if err != nil {
-		fail(c, err)
-		return
-	}
-	if _, err = tx.ExecContext(c.Request.Context(), "INSERT INTO inventory (sku_id) VALUES (?)", skuID); err != nil {
-		fail(c, err)
-		return
-	}
 	if err = tx.Commit(); err != nil {
 		fail(c, err)
 		return
@@ -137,7 +131,11 @@ func (h Handler) update(c *gin.Context) {
 	defer tx.Rollback()
 	var productCode, skuCode string
 	var skuID uint64
-	err = tx.QueryRowContext(c.Request.Context(), "SELECT p.product_code,s.id,s.sku_code FROM products p JOIN product_skus s ON s.id=(SELECT MIN(id) FROM product_skus WHERE product_id=p.id) WHERE p.id=? FOR UPDATE", id).Scan(&productCode, &skuID, &skuCode)
+	// 先锁商品，再锁默认 SKU，与订单目录读取保持相同资源顺序。
+	err = tx.QueryRowContext(c.Request.Context(), "SELECT product_code FROM products WHERE id=? FOR UPDATE", id).Scan(&productCode)
+	if err == nil {
+		err = tx.QueryRowContext(c.Request.Context(), "SELECT id,sku_code FROM product_skus WHERE product_id=? ORDER BY id LIMIT 1 FOR UPDATE", id).Scan(&skuID, &skuCode)
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		c.JSON(404, gin.H{"error": "商品不存在"})
 		return

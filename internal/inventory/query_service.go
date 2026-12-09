@@ -11,7 +11,7 @@ import (
 var (
 	errQueryPage   = errors.New("分页参数无效")
 	errQueryFilter = errors.New("筛选参数无效")
-	errQuerySKU    = errors.New("SKU ID 无效")
+	errQuerySKU    = errors.New("库存 ID 无效")
 )
 
 // queryService 校验查询规则及组织结果，不依赖 Gin。

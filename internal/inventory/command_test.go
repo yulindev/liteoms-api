@@ -10,7 +10,7 @@ import (
 
 // TestServiceRejectsInvalidCommand 直接调用服务且不提供数据库，保证校验不依赖 HTTP。
 func TestServiceRejectsInvalidCommand(t *testing.T) {
-	valid := command{RequestID: "valid", SKUID: 1, OperatorID: 1, Kind: "receipt", Quantity: 1} // valid 为合法基线。
+	valid := command{RequestID: "valid", InventoryID: 1, OperatorID: 1, Kind: "receipt", Quantity: 1} // valid 为合法基线。
 	cases := []struct {
 		name   string
 		change func(*command)
@@ -18,8 +18,8 @@ func TestServiceRejectsInvalidCommand(t *testing.T) {
 		{"空请求标识", func(c *command) { c.RequestID = "" }},
 		{"非法标识", func(c *command) { c.RequestID = "中文" }},
 		{"超长标识", func(c *command) { c.RequestID = strings.Repeat("a", 129) }},
-		{"无SKU", func(c *command) { c.SKUID = 0 }},
-		{"超范围SKU", func(c *command) { c.SKUID = 9007199254740992 }},
+		{"无SKU", func(c *command) { c.InventoryID = 0 }},
+		{"超范围SKU", func(c *command) { c.InventoryID = 9007199254740992 }},
 		{"无操作人", func(c *command) { c.OperatorID = 0 }},
 		{"未知操作", func(c *command) { c.Kind = "unknown" }},
 		{"零补货", func(c *command) { c.Quantity = 0 }},
@@ -50,8 +50,8 @@ func TestServiceRejectsInvalidCommand(t *testing.T) {
 
 // TestRequestDigestV1Protocol 固定 V1 协议快照，避免字段改名或排序破坏重放。
 func TestRequestDigestV1Protocol(t *testing.T) {
-	cmd := command{RequestID: "golden", SKUID: 1, OperatorID: 2, Kind: "receipt", Quantity: 5, Reason: "入库"} // cmd 为 V1 摘要样例。
-	want := sha256.Sum256([]byte(`{"schema":"liteoms.inventory.v1","request_id":"golden","sku_id":1,"operator_id":2,"kind":"receipt","quantity":5,"version":0,"reason":"入库"}`))
+	cmd := command{RequestID: "golden", InventoryID: 1, OperatorID: 2, Kind: "receipt", Quantity: 5, Reason: "入库"} // cmd 为 V1 摘要样例。
+	want := sha256.Sum256([]byte(`{"schema":"liteoms.inventory.v1","request_id":"golden","inventory_id":1,"operator_id":2,"kind":"receipt","quantity":5,"version":0,"reason":"入库"}`))
 	if requestDigestV1(cmd) != want {
 		t.Fatal("V1 摘要协议发生变化")
 	}

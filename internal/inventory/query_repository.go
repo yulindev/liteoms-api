@@ -14,15 +14,15 @@ func literalPattern(value string) string {
 
 // selectStocks 管理库存 SQL、扫描和游标释放。
 // JOIN 将 SKU 的商品名称和库存合并为一条结果；库存按 SKU 管理，不按商品汇总。
-// OFFSET=(页码-1)*每页数量，ORDER BY SKU ID DESC 保证固定数据下分页顺序稳定。
+// OFFSET=(页码-1)*每页数量，ORDER BY 库存 ID DESC 保证固定数据下分页顺序稳定。
 func selectStocks(ctx context.Context, db *sql.DB, q stockQuery) ([]stockItem, int64, error) {
-	name, code := literalPattern(q.Name), literalPattern(q.SKUCode)                                                                                                        // name 和 code 为转义参数。
-	where := " FROM inventory i JOIN product_skus s ON s.id=i.sku_id JOIN products p ON p.id=s.product_id WHERE p.name LIKE ? ESCAPE '!' AND s.sku_code LIKE ? ESCAPE '!'" // where 为共用过滤条件。
-	var total int64                                                                                                                                                        // total 为符合条件的记录数量。
-	if err := db.QueryRowContext(ctx, "SELECT COUNT(*)"+where, name, code).Scan(&total); err != nil {
+	name, code := literalPattern(q.Name), literalPattern(q.SKUCode)                                                                                                                                                                               // name 和 code 为转义参数。
+	where := " FROM inventory i JOIN product_skus s ON s.id=i.sku_id JOIN products p ON p.id=s.product_id JOIN warehouses w ON w.id=i.warehouse_id WHERE (?=0 OR i.warehouse_id=?) AND p.name LIKE ? ESCAPE '!' AND s.sku_code LIKE ? ESCAPE '!'" // where 为共用过滤条件。
+	var total int64                                                                                                                                                                                                                               // total 为符合条件的记录数量。
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*)"+where, q.WarehouseID, q.WarehouseID, name, code).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := db.QueryContext(ctx, "SELECT s.id,s.sku_code,p.name,i.on_hand,i.reserved,i.version"+where+" ORDER BY s.id DESC LIMIT ? OFFSET ?", name, code, q.PageSize, (q.Page-1)*q.PageSize) // rows 为当前页游标。
+	rows, err := db.QueryContext(ctx, "SELECT s.price,i.id,s.id,w.id,w.name,s.name,s.sku_code,p.name,i.on_hand,i.reserved,i.version"+where+" ORDER BY i.id DESC LIMIT ? OFFSET ?", q.WarehouseID, q.WarehouseID, name, code, q.PageSize, (q.Page-1)*q.PageSize) // rows 为当前页游标。
 	if err != nil {
 		return nil, 0, err
 	}
@@ -31,7 +31,7 @@ func selectStocks(ctx context.Context, db *sql.DB, q stockQuery) ([]stockItem, i
 	items := make([]stockItem, 0) // items 确保空列表为 []。
 	for rows.Next() {
 		var item stockItem // item 保存当前行。
-		if err := rows.Scan(&item.SKUID, &item.SKUCode, &item.ProductName, &item.OnHand, &item.Reserved, &item.Version); err != nil {
+		if err := rows.Scan(&item.Price, &item.InventoryID, &item.SKUID, &item.WarehouseID, &item.WarehouseName, &item.SKUName, &item.SKUCode, &item.ProductName, &item.OnHand, &item.Reserved, &item.Version); err != nil {
 			return nil, 0, err
 		}
 		items = append(items, item)
@@ -43,14 +43,14 @@ func selectStocks(ctx context.Context, db *sql.DB, q stockQuery) ([]stockItem, i
 	return items, total, nil
 }
 
-// selectMovements 按流水 ID 倒序读取指定 SKU 的流水。
+// selectMovements 按流水 ID 倒序读取指定库存的流水。
 // 仅返回传入 SKU 的流水；所有查询都使用参数绑定，分页范围由服务层事先检查。
 func selectMovements(ctx context.Context, db *sql.DB, id uint64, q pageQuery) ([]movementItem, int64, error) {
 	var total int64 // total 为该 SKU 流水数量。
-	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM inventory_movements WHERE sku_id=?", id).Scan(&total); err != nil {
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM inventory_movements WHERE inventory_id=?", id).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := db.QueryContext(ctx, "SELECT id,type,quantity_change,before_on_hand,after_on_hand,operator_id,reason,created_at FROM inventory_movements WHERE sku_id=? ORDER BY id DESC LIMIT ? OFFSET ?", id, q.PageSize, (q.Page-1)*q.PageSize) // rows 为流水游标。
+	rows, err := db.QueryContext(ctx, "SELECT id,type,quantity_change,before_on_hand,after_on_hand,operator_id,reason,created_at FROM inventory_movements WHERE inventory_id=? ORDER BY id DESC LIMIT ? OFFSET ?", id, q.PageSize, (q.Page-1)*q.PageSize) // rows 为流水游标。
 	if err != nil {
 		return nil, 0, err
 	}

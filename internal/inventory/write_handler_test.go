@@ -80,7 +80,7 @@ func TestInventoryHTTP(t *testing.T) {
 		t.Fatalf("流水数量: %s", movements.Body.String())
 	}
 	// 预留库存下限由服务端再次检查，失败请求不改变库存。
-	if _, err := db.Exec("UPDATE inventory SET reserved=2 WHERE sku_id=1"); err != nil {
+	if _, err := db.Exec("UPDATE inventory SET reserved=2 WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
 	check("POST", "/inventory/1/adjustments", `{"request_id":"reserved-http","target_on_hand":1,"version":2,"reason":"盘点"}`, "http-admin", 409, "reserved_stock_conflict")

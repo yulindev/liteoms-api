@@ -9,17 +9,23 @@ type pageQuery struct{ Page, PageSize int }
 type stockQuery struct {
 	pageQuery
 	Name, SKUCode string
+	WarehouseID   uint64 // WarehouseID 为可选仓库筛选。
 }
 
 // stockItem 为库存查询结果；数量单位为件，Available 由服务层计算。
 type stockItem struct {
-	SKUID       uint64 `json:"sku_id"`       // SKUID 用于选择要操作的库存资源。
-	SKUCode     string `json:"sku_code"`     // SKUCode 为可读的规格编号。
-	ProductName string `json:"product_name"` // ProductName 为所属商品名称。
-	OnHand      int64  `json:"on_hand"`      // OnHand 为实际在库件数。
-	Reserved    int64  `json:"reserved"`     // Reserved 为预留件数，首版无预留写接口。
-	Available   int64  `json:"available"`    // Available=OnHand-Reserved，不单独存储。
-	Version     uint64 `json:"version"`      // Version 为盘点提交所需的并发版本。
+	Price         int64  `json:"price"` // Price 为当前 SKU 单价，单位为分。
+	InventoryID   uint64 `json:"id"`
+	SKUID         uint64 `json:"sku_id"`
+	WarehouseID   uint64 `json:"warehouse_id"`
+	WarehouseName string `json:"warehouse_name"`
+	SKUName       string `json:"sku_name"`     // InventoryID 用于选择要操作的库存资源。
+	SKUCode       string `json:"sku_code"`     // SKUCode 为可读的规格编号。
+	ProductName   string `json:"product_name"` // ProductName 为所属商品名称。
+	OnHand        int64  `json:"on_hand"`      // OnHand 为实际在库件数。
+	Reserved      int64  `json:"reserved"`     // Reserved 为预留件数，由订单事务维护。
+	Available     int64  `json:"available"`    // Available=OnHand-Reserved，不单独存储。
+	Version       uint64 `json:"version"`      // Version 为盘点提交所需的并发版本。
 }
 
 // movementItem 为库存流水；CreatedAt 使用 UTC。

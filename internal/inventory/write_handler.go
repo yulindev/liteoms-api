@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-sql-driver/mysql"
+	"github.com/yulindev/liteoms-api/internal/apiutil"
 	"github.com/yulindev/liteoms-api/internal/auth"
 )
 
@@ -27,9 +28,9 @@ type writeInput struct {
 // 入口由 Register 提前挂载认证与管理员中间件；这里不接受客户端指定操作人。
 func (h Handler) write(kind string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		skuID, err := strconv.ParseUint(c.Param("skuId"), 10, 53)
+		skuID, err := strconv.ParseUint(c.Param("inventoryId"), 10, 53)
 		if err != nil || skuID == 0 {
-			writeError(c, 400, "invalid_request", "SKU ID 无效")
+			writeError(c, 400, "invalid_request", "库存 ID 无效")
 			return
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16384)
@@ -52,7 +53,7 @@ func (h Handler) write(kind string) gin.HandlerFunc {
 			writeError(c, 401, "unauthenticated", "请先登录")
 			return
 		}
-		cmd := command{RequestID: input.RequestID, SKUID: skuID, OperatorID: user.ID, Kind: kind, Reason: input.Reason}
+		cmd := command{RequestID: input.RequestID, InventoryID: skuID, OperatorID: user.ID, Kind: kind, Reason: input.Reason}
 		// HTTP 层只区分字段存在性及形状；数量、原因和标识的业务规则统一由 command.validate 处理。
 		if kind == "receipt" {
 			if input.Quantity == nil || input.Target != nil || input.Version != nil {
@@ -83,6 +84,11 @@ func (h Handler) write(kind string) gin.HandlerFunc {
 			case errors.Is(err, sql.ErrNoRows):
 				writeError(c, 404, "inventory_not_found", "库存不存在")
 			default:
+				var business *apiutil.Error
+				if errors.As(err, &business) {
+					apiutil.Fail(c, err)
+					return
+				}
 				// 锁超时/死锁可用同一请求重试；其他异常也不能换新标识盲目重放，
 				// 因为提交失败可能只是响应未知，服务会用原标识判断是否已成功。
 				var dbErr *mysql.MySQLError

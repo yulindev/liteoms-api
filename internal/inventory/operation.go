@@ -2,7 +2,7 @@ package inventory
 
 import (
 	"errors"
-	"math"
+
 	"strings"
 	"unicode/utf8"
 )
@@ -33,12 +33,12 @@ func (op operation) calculate(onHand, reserved int64, version uint64) (int64, er
 	switch op.kind {
 	case "receipt":
 		// 使用“最大值减当前库存”的比较，避免先做加法时已经溢出。
-		if op.quantity <= 0 || op.quantity > math.MaxInt64-onHand {
+		if op.quantity <= 0 || op.quantity > MaxStock-onHand {
 			return 0, errInvalid
 		}
 		return onHand + op.quantity, nil
 	case "adjustment":
-		if strings.TrimSpace(op.reason) == "" || op.quantity < 0 {
+		if strings.TrimSpace(op.reason) == "" || op.quantity < 0 || op.quantity > MaxStock {
 			return 0, errInvalid
 		}
 		// 先检查版本，要求用户刷新后再决定实际目标，防止覆盖别人刚完成的补货。

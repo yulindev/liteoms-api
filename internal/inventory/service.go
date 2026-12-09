@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"github.com/yulindev/liteoms-api/internal/warehouse"
 	"math"
 
 	"github.com/go-sql-driver/mysql"
@@ -13,22 +14,22 @@ import (
 
 // command 是一次操作的身份、请求标识和库存变动内容。
 type command struct {
-	RequestID  string // RequestID 是一次操作的唯一标识，超时重试必须复用。
-	SKUID      uint64 // SKUID 指向库存所属规格，不是商品 ID。
-	OperatorID uint64 // OperatorID 来自可信登录身份，不能直接采用客户端传入值。
-	Kind       string // Kind 为 receipt（补货）或 adjustment（盘点调整）。
-	Quantity   int64  // Quantity 在补货中为增加件数，在盘点中为目标实际件数。
-	Version    uint64 // Version 为盘点页面读取的版本；补货不校验旧页面版本，固定传 0。
-	Reason     string // Reason 为原始操作原因；盘点必填，补货可空。
+	RequestID   string // RequestID 是一次操作的唯一标识，超时重试必须复用。
+	InventoryID uint64 // InventoryID 指向具体仓库库存，不是 SKU 或商品 ID。
+	OperatorID  uint64 // OperatorID 来自可信登录身份，不能直接采用客户端传入值。
+	Kind        string // Kind 为 receipt（补货）或 adjustment（盘点调整）。
+	Quantity    int64  // Quantity 在补货中为增加件数，在盘点中为目标实际件数。
+	Version     uint64 // Version 为盘点页面读取的版本；补货不校验旧页面版本，固定传 0。
+	Reason      string // Reason 为原始操作原因；盘点必填，补货可空。
 }
 
 // result 是操作结果，保存后用于相同请求的重放。
 type result struct {
-	SKUID    uint64 `json:"sku_id"`   // SKUID 为被操作的规格。
-	OnHand   int64  `json:"on_hand"`  // OnHand 为本次完成后的实际库存，不是重试时的最新库存。
-	Reserved int64  `json:"reserved"` // Reserved 为本次操作所见的预留库存。
-	Version  uint64 `json:"version"`  // Version 为操作完成时版本，便于前端刷新前识别状态。
-	Changed  bool   `json:"changed"`  // Changed 为 false 表示无变化盘点，没有新增流水或递增版本。
+	InventoryID uint64 `json:"inventory_id"` // InventoryID 为被操作的仓库库存。
+	OnHand      int64  `json:"on_hand"`      // OnHand 为本次完成后的实际库存，不是重试时的最新库存。
+	Reserved    int64  `json:"reserved"`     // Reserved 为本次操作所见的预留库存。
+	Version     uint64 `json:"version"`      // Version 为操作完成时版本，便于前端刷新前识别状态。
+	Changed     bool   `json:"changed"`      // Changed 为 false 表示无变化盘点，没有新增流水或递增版本。
 }
 
 // errConflict 表示请求标识冲突。
@@ -44,7 +45,7 @@ func execute(ctx context.Context, db *sql.DB, cmd command) (result, error) {
 		return out, err
 	}
 	// 所有入口统一检查库存存在，HTTP 适配器无需直接访问仓储。
-	if err := stockExists(ctx, db, cmd.SKUID); err != nil {
+	if err := stockExists(ctx, db, cmd.InventoryID); err != nil {
 		return out, err
 	}
 	hash := requestDigestV1(cmd) // hash 使用固定 V1 协议，新字段不自动参与摘要。
@@ -85,8 +86,18 @@ func execute(ctx context.Context, db *sql.DB, cmd command) (result, error) {
 		}
 		return out, nil
 	}
+	// 补货先锁仓库，避免检查后被并发停用；重放不受后来启停影响。
+	if cmd.Kind == "receipt" {
+		var warehouseID uint64
+		if err = tx.QueryRowContext(ctx, "SELECT warehouse_id FROM inventory WHERE id=?", cmd.InventoryID).Scan(&warehouseID); err != nil {
+			return out, err
+		}
+		if err = warehouse.LockActive(ctx, tx, warehouseID); err != nil {
+			return out, err
+		}
+	}
 	// 第四步：只对新请求锁库存。重放必须先于版本校验，否则成功后的旧版本会被误拒绝。
-	onHand, reserved, version, err := lockStock(ctx, tx, cmd.SKUID)
+	onHand, reserved, version, err := lockStock(ctx, tx, cmd.InventoryID)
 	if err != nil {
 		return out, err
 	}
@@ -102,7 +113,7 @@ func execute(ctx context.Context, db *sql.DB, cmd command) (result, error) {
 		if version == math.MaxUint64 {
 			return out, errors.New("库存版本超出范围")
 		}
-		err = updateStock(ctx, tx, cmd.SKUID, target)
+		err = updateStock(ctx, tx, cmd.InventoryID, target)
 		if err != nil {
 			return out, err
 		}
@@ -112,13 +123,13 @@ func execute(ctx context.Context, db *sql.DB, cmd command) (result, error) {
 		}
 		version++ // 与数据库 UPDATE 中的 version+1 保持一致，用于首次响应。
 	}
-	out = result{SKUID: cmd.SKUID, OnHand: target, Reserved: reserved, Version: version, Changed: changed}
+	out = result{InventoryID: cmd.InventoryID, OnHand: target, Reserved: reserved, Version: version, Changed: changed}
 	// 第六步：无变化盘点也保存响应，使后续同请求返回一致结果，但不产生空流水。
 	body, err := json.Marshal(out)
 	if err != nil {
 		return result{}, err
 	}
-	err = saveRequest(ctx, tx, cmd.RequestID, body, movement)
+	err = saveRequest(ctx, tx, cmd.RequestID, body, movement, cmd.InventoryID)
 	if err != nil {
 		return result{}, err
 	}

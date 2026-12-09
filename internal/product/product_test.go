@@ -113,8 +113,8 @@ func TestProductLifecycle(t *testing.T) {
 	check(request("POST", "/products", body, "test-operator"), 403)
 	check(request("POST", "/products", body, "test-admin"), 201)
 	var inventoryCount int
-	if err := testDB.QueryRow("SELECT COUNT(*) FROM inventory i JOIN product_skus s ON s.id=i.sku_id WHERE s.sku_code='S001' AND i.on_hand=0 AND i.reserved=0").Scan(&inventoryCount); err != nil || inventoryCount != 1 {
-		t.Fatalf("零库存初始化失败: %d %v", inventoryCount, err)
+	if err := testDB.QueryRow("SELECT COUNT(*) FROM inventory i JOIN product_skus s ON s.id=i.sku_id WHERE s.sku_code='S001' AND i.on_hand=0 AND i.reserved=0").Scan(&inventoryCount); err != nil || inventoryCount != 0 {
+		t.Fatalf("商品创建不应自动建库存: %d %v", inventoryCount, err)
 	}
 	check(request("POST", "/products", body, "test-admin"), 409)
 	check(request("POST", "/products", `{"product_code":"P002","name":"测试","sku_code":"S001","price":0}`, "test-admin"), 409)
@@ -138,8 +138,8 @@ func TestProductLifecycle(t *testing.T) {
 	check(request("PUT", path, `{"product_code":"P001","name":"新名称","sku_code":"S001","price":5678}`, "test-operator"), 403)
 	check(request("PUT", path, `{"product_code":"P001","name":"新名称","sku_code":"S001","price":5678}`, "test-admin"), 200)
 	check(request("PATCH", path, `{"product_code":"P003","name":"新名称","sku_code":"S001","price":5678}`, "test-admin"), 400)
-	check(request("PATCH", path+"/status", `{"status":"active"}`, "test-admin"), 200)
-	check(request("PATCH", path+"/status", `{"status":"active"}`, "test-admin"), 200)
+	check(request("PUT", path+"/status", `{"status":"active"}`, "test-admin"), 200)
+	check(request("PUT", path+"/status", `{"status":"active"}`, "test-admin"), 200)
 	response = request("GET", path, "", "test-operator")
 	check(response, 200)
 	var product row
