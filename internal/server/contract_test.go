@@ -11,7 +11,7 @@ import (
 // TestOpenAPIReferences 验证各模块契约可解析，且全部本地 JSON Pointer 引用指向实际节点。
 func TestOpenAPIReferences(t *testing.T) {
 	documents := map[string]map[string]any{}
-	for _, name := range []string{"openapi.yaml", "inventory.yaml", "fulfillment.yaml"} {
+	for _, name := range []string{"openapi.yaml", "inventory.yaml", "fulfillment.yaml", "channels.yaml"} {
 		data, err := os.ReadFile(filepath.Join("../../docs", name))
 		if err != nil {
 			t.Fatal(err)

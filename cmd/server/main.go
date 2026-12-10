@@ -13,6 +13,7 @@ import (
 	"github.com/yulindev/liteoms-api/internal/config"
 	"github.com/yulindev/liteoms-api/internal/database"
 	"github.com/yulindev/liteoms-api/internal/server"
+	"github.com/yulindev/liteoms-api/internal/worker"
 )
 
 // main 启动服务并在失败时返回非零退出状态。
@@ -42,6 +43,13 @@ func run(logger *slog.Logger) error {
 			logger.Error("关闭数据库连接池失败", "error", err)
 		}
 	}()
+	// 结构不匹配时在监听和工作器启动前退出，不自动修改数据库。
+	schemaCtx, cancelSchema := context.WithTimeout(context.Background(), 5*time.Second)
+	err = database.CheckSchema(schemaCtx, db)
+	cancelSchema()
+	if err != nil {
+		return err
+	}
 	// httpServer 管理监听和优雅关闭。
 	httpServer := &http.Server{
 		Addr:              cfg.Address,
@@ -55,7 +63,9 @@ func run(logger *slog.Logger) error {
 	}
 	// ctx 在进程收到中断信号时取消。
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
+	// 先停止领取并等待本次进程的工作器，再执行连接池关闭。
+	waitWorkers := worker.Start(ctx, db, logger, cfg.ImportWorkers)
+	defer func() { stop(); waitWorkers() }()
 	// serveErrors 接收监听失败或服务关闭结果。
 	serveErrors := make(chan error, 1)
 	go func() {

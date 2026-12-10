@@ -21,6 +21,8 @@ func Open(ctx context.Context, cfg config.Config) (*sql.DB, error) {
 	connection.DBName = cfg.DatabaseName
 	connection.ParseTime = true
 	connection.Loc = time.UTC
+	// DATETIME 默认值和任务到期比较必须来自同一 UTC 会话；Loc 只控制 Go 扫描，不会设置 MySQL 时区。
+	connection.Params = map[string]string{"time_zone": "'+00:00'"}
 	connection.Timeout = 5 * time.Second
 	connection.ReadTimeout = 5 * time.Second
 	connection.WriteTimeout = 5 * time.Second

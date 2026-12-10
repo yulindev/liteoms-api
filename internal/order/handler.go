@@ -5,191 +5,195 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/yulindev/liteoms-api/internal/apiutil"
 	"github.com/yulindev/liteoms-api/internal/auth"
+	"github.com/yulindev/liteoms-api/internal/identity"
 	"time"
 )
 
-// Handler 适配订单 HTTP 请求，业务事务由 Service 管理。
+// Handler 只适配参数、可信身份和响应，SQL 与事务在服务层。
 type Handler struct{ DB *sql.DB }
 
-// Register 注册订单查询、创建、取消和管理员发货接口。
+// Register 注册订单及其单据子资源，库存参数名与既有库存路由保持一致。
 func (h Handler) Register(r *gin.Engine, a auth.Handler) {
 	g := r.Group("/orders", a.Authenticate())
 	g.GET("", h.list)
+	g.POST("", h.create)
 	g.GET("/:id", h.detail)
-	g.POST("", h.write("create"))
-	g.POST("/:id/cancellations", h.write("cancel"))
-	g.POST("/:id/shipments", auth.RequireRole("admin"), h.write("ship"))
+	g.POST("/:id/cancellations", h.fulfill("cancel"))
+	g.POST("/:id/shipments", auth.RequireRole("admin"), h.fulfill("ship"))
+	g.GET("/:id/cancellations", h.documents("cancel"))
+	g.GET("/:id/shipments", h.documents("ship"))
+	g.GET("/:id/events", h.events)
+	r.GET("/shipments/:id", a.Authenticate(), h.document("ship"))
+	r.GET("/cancellations/:id", a.Authenticate(), h.document("cancel"))
+	r.GET("/inventory/:inventoryId/reservations", a.Authenticate(), h.reservations)
 }
 
-// write 将可信身份、路径目标与严格正文组合为业务命令。
-func (h Handler) write(kind string) gin.HandlerFunc {
+// currentActor 只能从认证中间件构造人工身份。
+func currentActor(c *gin.Context) identity.Actor {
+	user, _ := auth.CurrentUser(c)
+	return identity.User(user)
+}
+
+// respond 输出服务结果或安全错误，不将 SQL 细节返回客户端。
+func respond(c *gin.Context, out any, err error) {
+	if err != nil {
+		apiutil.Fail(c, err)
+		return
+	}
+	c.JSON(200, out)
+}
+
+// create 只接收手工订单 DTO，不接受价格、系统身份或渠道配置。
+func (h Handler) create(c *gin.Context) {
+	var input CreateInput
+	if err := apiutil.Decode(c, &input); err != nil {
+		apiutil.Fail(c, err)
+		return
+	}
+	out, err := (Service{h.DB}).CreateManual(c.Request.Context(), currentActor(c), input)
+	respond(c, out, err)
+}
+
+// fulfill 适配数量驱动的取消和发货，请求结构拒绝旧整单输入。
+func (h Handler) fulfill(kind string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		var input Input
-		if err := apiutil.Decode(c, &input); err != nil {
-			apiutil.Fail(c, err)
-			return
-		}
-		actor, _ := auth.CurrentUser(c)
-		id := uint64(0)
-		if kind != "create" {
-			var err error
-			id, err = apiutil.ID(c.Param("id"))
-			if err != nil {
-				apiutil.Fail(c, err)
-				return
-			}
-		}
-		out, err := (Service{h.DB}).Execute(c.Request.Context(), Command{actor, kind, id, input})
+		id, err := apiutil.ID(c.Param("id"))
 		if err != nil {
 			apiutil.Fail(c, err)
 			return
 		}
-		c.JSON(200, out)
+		var input FulfillmentInput
+		if err = apiutil.Decode(c, &input); err != nil {
+			apiutil.Fail(c, err)
+			return
+		}
+		out, err := (Service{h.DB}).Fulfill(c.Request.Context(), currentActor(c), id, kind, input)
+		respond(c, out, err)
 	}
 }
 
-// list 把资源归属加入 SQL 条件，防止操作员枚举其他人的订单。
+// optionalID 解析可省略筛选标识，显式零值拒绝。
+func optionalID(c *gin.Context, name string) (uint64, error) {
+	value := c.Query(name)
+	if value == "" {
+		return 0, nil
+	}
+	return apiutil.ID(value)
+}
+
+// optionalTime 只接受带时区的 RFC3339，时间范围使用左闭右开。
+func optionalTime(c *gin.Context, name string) (*time.Time, error) {
+	value := c.Query(name)
+	if value == "" {
+		return nil, nil
+	}
+	at, err := time.Parse(time.RFC3339, value)
+	if err != nil {
+		return nil, apiutil.Invalid
+	}
+	at = at.UTC()
+	return &at, nil
+}
+
+// list 将分页、筛选交给查询服务；无 SQL 和权限放行逻辑。
 func (h Handler) list(c *gin.Context) {
 	page, size, err := apiutil.Page(c)
 	if err != nil {
 		apiutil.Fail(c, err)
 		return
 	}
-	actor, _ := auth.CurrentUser(c)
-	state, no := c.Query("status"), c.Query("order_no")
-	if (state != "" && state != "pending" && state != "shipped" && state != "cancelled") || !apiutil.Text(no, 64, false) {
-		apiutil.Fail(c, apiutil.Invalid)
-		return
-	}
-	warehouseID := uint64(0)
-	if value := c.Query("warehouse_id"); value != "" {
-		warehouseID, err = apiutil.ID(value)
+	q := Query{Page: page, PageSize: size, Lifecycle: c.Query("lifecycle"), Source: c.Query("source_type"), OrderNo: c.Query("order_no"), CustomerReference: c.Query("customer_reference")}
+	for name, target := range map[string]*uint64{"warehouse_id": &q.WarehouseID, "created_by": &q.CreatedBy, "store_id": &q.StoreID} {
+		*target, err = optionalID(c, name)
 		if err != nil {
 			apiutil.Fail(c, err)
 			return
 		}
 	}
-	where := " WHERE (?='admin' OR o.created_by=?) AND (?='' OR o.status=?) AND (?='' OR o.order_no=?) AND (?=0 OR o.warehouse_id=?)"
-	args := []any{actor.Role, actor.ID, state, state, no, no, warehouseID, warehouseID}
-	var total int64
-	if err = h.DB.QueryRowContext(c.Request.Context(), "SELECT COUNT(*) FROM orders o"+where, args...).Scan(&total); err != nil {
-		apiutil.Fail(c, err)
-		return
-	}
-	rows, err := h.DB.QueryContext(c.Request.Context(), summarySQL+where+" ORDER BY o.id DESC LIMIT ? OFFSET ?", append(args, size, (page-1)*size)...)
+	q.From, err = optionalTime(c, "created_from")
 	if err != nil {
 		apiutil.Fail(c, err)
 		return
 	}
-	defer rows.Close()
-	items := make([]Summary, 0)
-	for rows.Next() {
-		item, e := scanSummary(rows)
-		if e != nil {
-			apiutil.Fail(c, e)
-			return
-		}
-		items = append(items, item)
-	}
-	if err = rows.Err(); err != nil {
+	q.To, err = optionalTime(c, "created_to")
+	if err != nil {
 		apiutil.Fail(c, err)
 		return
 	}
-	c.JSON(200, gin.H{"items": items, "total": total, "page": page, "page_size": size})
+	out, err := (QueryService{h.DB}).List(c.Request.Context(), currentActor(c), q)
+	respond(c, out, err)
 }
 
-// detail 用一致性快照读取订单、明细与事件，避免发货中途出现跨表新旧状态混合。
+// detail 查询当前快照，历史记录分页接口另行提供。
 func (h Handler) detail(c *gin.Context) {
 	id, err := apiutil.ID(c.Param("id"))
 	if err != nil {
 		apiutil.Fail(c, err)
 		return
 	}
-	ctx := c.Request.Context()
-	tx, err := h.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
-	if err != nil {
-		apiutil.Fail(c, err)
-		return
-	}
-	defer tx.Rollback()
-	summary, err := readSummary(ctx, tx, id, false)
-	if err != nil {
-		apiutil.Fail(c, err)
-		return
-	}
-	actor, _ := auth.CurrentUser(c)
-	if actor.Role != "admin" && summary.CreatedBy != actor.ID {
-		apiutil.Fail(c, &apiutil.Error{Status: 403, Code: "forbidden", Message: "没有订单访问权限"})
-		return
-	}
-	out := Detail{Summary: summary, Items: make([]Item, 0), Shipments: make([]Shipment, 0), Events: make([]Event, 0)}
-	rows, err := tx.QueryContext(ctx, "SELECT i.id,i.sku_id,i.product_name,i.sku_name,i.sku_code,i.price,i.quantity,COALESCE(SUM(r.quantity-r.released_quantity-r.consumed_quantity),0),COALESCE(SUM(r.released_quantity),0),COALESCE(SUM(r.consumed_quantity),0) FROM order_items i LEFT JOIN inventory_reservations r ON r.order_item_id=i.id WHERE i.order_id=? GROUP BY i.id ORDER BY i.id", id)
-	if err != nil {
-		apiutil.Fail(c, err)
-		return
-	}
-	for rows.Next() {
-		var item Item
-		if err = rows.Scan(&item.ID, &item.SKUID, &item.ProductName, &item.SKUName, &item.SKUCode, &item.Price, &item.Quantity, &item.Reserved, &item.Released, &item.Consumed); err != nil {
-			break
+	out, err := (QueryService{h.DB}).Detail(c.Request.Context(), currentActor(c), id)
+	respond(c, out, err)
+}
+
+// documents 查询指定订单的单据分页。
+func (h Handler) documents(kind string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id, err := apiutil.ID(c.Param("id"))
+		if err != nil {
+			apiutil.Fail(c, err)
+			return
 		}
-		out.Items = append(out.Items, item)
-	}
-	if err == nil {
-		err = rows.Err()
-	}
-	rows.Close()
-	if err != nil {
-		apiutil.Fail(c, err)
-		return
-	}
-	rows, err = tx.QueryContext(ctx, "SELECT id,operator_id,created_at FROM shipments WHERE order_id=? ORDER BY id", id)
-	if err != nil {
-		apiutil.Fail(c, err)
-		return
-	}
-	for rows.Next() {
-		var item Shipment
-		var at time.Time
-		if err = rows.Scan(&item.ID, &item.OperatorID, &at); err != nil {
-			break
+		page, size, err := apiutil.Page(c)
+		if err != nil {
+			apiutil.Fail(c, err)
+			return
 		}
-		item.CreatedAt = at.UTC().Format(time.RFC3339Nano)
-		out.Shipments = append(out.Shipments, item)
+		out, err := (QueryService{h.DB}).Documents(c.Request.Context(), currentActor(c), id, kind, page, size)
+		respond(c, out, err)
 	}
-	if err == nil {
-		err = rows.Err()
-	}
-	rows.Close()
-	if err != nil {
-		apiutil.Fail(c, err)
-		return
-	}
-	rows, err = tx.QueryContext(ctx, "SELECT id,type,operator_id,reason,created_at FROM order_events WHERE order_id=? ORDER BY id", id)
-	if err != nil {
-		apiutil.Fail(c, err)
-		return
-	}
-	for rows.Next() {
-		var item Event
-		var at time.Time
-		if err = rows.Scan(&item.ID, &item.Type, &item.OperatorID, &item.Reason, &at); err != nil {
-			break
+}
+
+// document 查询单张单据，服务根据所属订单检查访问范围。
+func (h Handler) document(kind string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id, err := apiutil.ID(c.Param("id"))
+		if err != nil {
+			apiutil.Fail(c, err)
+			return
 		}
-		item.CreatedAt = at.UTC().Format(time.RFC3339Nano)
-		out.Events = append(out.Events, item)
+		out, err := (QueryService{h.DB}).Document(c.Request.Context(), currentActor(c), id, kind)
+		respond(c, out, err)
 	}
-	if err == nil {
-		err = rows.Err()
-	}
-	rows.Close()
+}
+
+// events 返回可分页的完整时间线。
+func (h Handler) events(c *gin.Context) {
+	id, err := apiutil.ID(c.Param("id"))
 	if err != nil {
 		apiutil.Fail(c, err)
 		return
 	}
-	if err = tx.Commit(); err != nil {
+	page, size, err := apiutil.Page(c)
+	if err != nil {
 		apiutil.Fail(c, err)
 		return
 	}
-	c.JSON(200, out)
+	out, err := (QueryService{h.DB}).Events(c.Request.Context(), currentActor(c), id, page, size)
+	respond(c, out, err)
+}
+
+// reservations 返回当前身份可见的库存占用明细。
+func (h Handler) reservations(c *gin.Context) {
+	id, err := apiutil.ID(c.Param("inventoryId"))
+	if err != nil {
+		apiutil.Fail(c, err)
+		return
+	}
+	page, size, err := apiutil.Page(c)
+	if err != nil {
+		apiutil.Fail(c, err)
+		return
+	}
+	out, err := (QueryService{h.DB}).Reservations(c.Request.Context(), currentActor(c), id, page, size)
+	respond(c, out, err)
 }

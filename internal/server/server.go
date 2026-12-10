@@ -7,6 +7,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/yulindev/liteoms-api/internal/auth"
+	"github.com/yulindev/liteoms-api/internal/channel"
+	"github.com/yulindev/liteoms-api/internal/importjob"
 	"github.com/yulindev/liteoms-api/internal/inventory"
 	"github.com/yulindev/liteoms-api/internal/order"
 	"github.com/yulindev/liteoms-api/internal/product"
@@ -18,10 +20,8 @@ import (
 func NewHandler(logger *slog.Logger, db *sql.DB, secureCookie bool) http.Handler {
 	// router 是处理 HTTP 请求的 Gin 路由器。
 	router := gin.New()
-	router.Use(gin.CustomRecovery(func(c *gin.Context, recovered any) {
-		logger.Error("请求处理发生异常", "path", c.Request.URL.Path)
-		c.AbortWithStatus(http.StatusInternalServerError)
-	}))
+	router.Use(requestContext(), requestLogging(logger), safeRecovery())
+	router.GET("/ready", readiness(db))
 	router.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
@@ -34,6 +34,8 @@ func NewHandler(logger *slog.Logger, db *sql.DB, secureCookie bool) http.Handler
 		(inventory.Handler{DB: db}).Register(router, authentication)
 		(warehouse.Handler{DB: db}).Register(router, authentication)
 		(order.Handler{DB: db}).Register(router, authentication)
+		(channel.Handler{DB: db}).Register(router, authentication)
+		(importjob.Handler{DB: db}).Register(router, authentication)
 	}
 	return router
 }

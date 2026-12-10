@@ -12,6 +12,8 @@ import (
 
 // Config 保存服务启动配置。
 type Config struct {
+	// ImportWorkers 是后台导入并发，0 表示禁用自动处理以便手动测试。
+	ImportWorkers int
 	// Address 是 HTTP 服务监听地址。
 	Address string
 	// DatabaseAddress 是 MySQL 的主机和端口。
@@ -84,5 +86,13 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("LITEOMS_COOKIE_SECURE 必须是 true 或 false")
 		}
 	}
-	return Config{Address: address, DatabaseAddress: databaseAddress, DatabaseName: databaseName, DatabaseUser: databaseUser, DatabasePassword: databasePassword, SecureCookie: secureCookie}, nil
+	// 后台并发受连接池规模约束，避免工作器耗尽 HTTP 可用连接。
+	workers := 1
+	if value := getValue("LITEOMS_IMPORT_WORKERS"); value != "" {
+		workers, err = strconv.Atoi(value)
+		if err != nil || workers < 0 || workers > 4 {
+			return Config{}, fmt.Errorf("LITEOMS_IMPORT_WORKERS 必须为 0 至 4")
+		}
+	}
+	return Config{ImportWorkers: workers, Address: address, DatabaseAddress: databaseAddress, DatabaseName: databaseName, DatabaseUser: databaseUser, DatabasePassword: databasePassword, SecureCookie: secureCookie}, nil
 }

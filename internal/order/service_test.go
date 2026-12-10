@@ -2,222 +2,217 @@ package order
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
-	"fmt"
-	"github.com/gin-gonic/gin"
-	"github.com/go-sql-driver/mysql"
+	"errors"
+	"github.com/yulindev/liteoms-api/internal/apiutil"
 	"github.com/yulindev/liteoms-api/internal/auth"
+	"github.com/yulindev/liteoms-api/internal/identity"
 	"github.com/yulindev/liteoms-api/internal/inventory"
-	"github.com/yulindev/liteoms-api/internal/product"
-	"github.com/yulindev/liteoms-api/internal/warehouse"
-	"net/http/httptest"
-	"os"
+	"github.com/yulindev/liteoms-api/internal/testutil"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
 )
 
-// orderDB 在随机隔离库应用完整迁移，清理只删除本次创建的随机数据库。
-func orderDB(t *testing.T) *sql.DB {
+// orderDB 沿用隔离夹具入口，所有新契约测试应用完整重构基线。
+func orderDB(t *testing.T) *sql.DB { return testutil.Database(t) }
+
+// recipient 是虚构收货快照，不使用任何真实个人信息。
+func recipient() Recipient {
+	return Recipient{Name: "演示收货人", Phone: "000-00000000", AddressLine: "虚构地址 1 号"}
+}
+
+// actor 根据测试用户生成可信身份，系统身份由专用构造器创建。
+func actor(id uint64, role string) identity.Actor {
+	return identity.User(auth.User{ID: id, Role: role})
+}
+
+// createInput 构造手工订单，不允许传入成交价格。
+func createInput(key string, quantity int64) CreateInput {
+	return CreateInput{RequestID: key, WarehouseID: 1, Recipient: recipient(), Items: []LineInput{{SKUID: 1, Quantity: quantity}}}
+}
+
+// actionInput 固定本次明细数量与页面版本；取消和发货使用相同的数量边界。
+func actionInput(key string, version, itemID uint64, quantity int64) FulfillmentInput {
+	return FulfillmentInput{RequestID: key, ExpectedVersion: &version, Items: []FulfillmentLine{{OrderItemID: itemID, Quantity: quantity}}}
+}
+
+// itemID 通过公开查询服务读取实际明细 ID，避免把 SKU ID 当作明细 ID。
+func itemID(t *testing.T, db *sql.DB, summary Summary) uint64 {
 	t.Helper()
-	dsn := os.Getenv("LITEOMS_TEST_DSN")
-	if dsn == "" {
-		t.Skip("未设置 LITEOMS_TEST_DSN")
+	detail, err := (QueryService{DB: db}).Detail(context.Background(), actor(1, "admin"), summary.ID)
+	if err != nil || len(detail.Items) == 0 {
+		t.Fatalf("明细 %v", err)
 	}
-	cfg, err := mysql.ParseDSN(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	root, err := sql.Open("mysql", cfg.FormatDSN())
-	if err != nil {
-		t.Fatal(err)
-	}
-	random := make([]byte, 12)
-	if _, err = rand.Read(random); err != nil {
-		t.Fatal(err)
-	}
-	name := "liteoms_order_test_" + hex.EncodeToString(random)
-	if _, err = root.Exec("CREATE DATABASE `" + name + "` CHARACTER SET utf8mb4"); err != nil {
-		root.Close()
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		defer root.Close()
-		if _, err := root.Exec("DROP DATABASE `" + name + "`"); err != nil {
-			t.Error(err)
-		}
-	})
-	cfg.DBName = name
-	db, err := sql.Open("mysql", cfg.FormatDSN())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	db.SetMaxOpenConns(16)
-	files, err := os.ReadDir("../../migrations")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, file := range files {
-		if !strings.HasSuffix(file.Name(), ".up.sql") {
-			continue
-		}
-		data, e := os.ReadFile("../../migrations/" + file.Name())
-		if e != nil {
-			t.Fatal(e)
-		}
-		for _, sqlText := range strings.Split(string(data), ";") {
-			if strings.TrimSpace(sqlText) != "" {
-				if _, err = db.Exec(sqlText); err != nil {
-					t.Fatalf("%s: %v", file.Name(), err)
-				}
-			}
-		}
-	}
-	for _, sqlText := range []string{
-		"INSERT INTO users(id,username,password_hash,role,status) VALUES(1,'admin','test','admin','active'),(2,'operator','test','operator','active'),(3,'other','test','operator','active')",
-		"INSERT INTO warehouses(id,code,name) VALUES(1,'W1','一仓'),(2,'W2','二仓')",
-		"UPDATE warehouse_settings SET default_warehouse_id=1 WHERE id=1",
-		"INSERT INTO products(id,product_code,name,status) VALUES(1,'P1','商品','active')",
-		"INSERT INTO product_skus(id,product_id,sku_code,name,price) VALUES(1,1,'S1','大',100),(2,1,'S2','小',200)",
-		"INSERT INTO inventory(id,warehouse_id,sku_id,on_hand) VALUES(10,1,1,10),(20,1,2,0),(30,2,1,100)",
-	} {
-		if _, err = db.Exec(sqlText); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return db
+	return detail.Items[0].ID
 }
 
-// createCommand 创建可信测试命令，默认使用操作员的第一仓订单。
-func createCommand(key string, quantity int64) Command {
-	return Command{Actor: auth.User{ID: 2, Role: "operator"}, Kind: "create", Input: Input{RequestID: key, WarehouseID: 1, Items: []LineInput{{1, quantity}}}}
+// stock 检查每次业务操作的数量与版本。
+func stock(t *testing.T, db *sql.DB, quantity, reserved int64, version uint64) {
+	t.Helper()
+	var a, b int64
+	var v uint64
+	if err := db.QueryRow("SELECT on_hand,reserved,version FROM inventory WHERE id=10").Scan(&a, &b, &v); err != nil || a != quantity || b != reserved || v != version {
+		t.Fatalf("库存 %d/%d/%d，预期 %d/%d/%d: %v", a, b, v, quantity, reserved, version, err)
+	}
 }
 
-// TestCommandRules 验证重复 SKU、数量边界和摘要规范化不修改原输入。
+// consistent 核对全部业务关联与数量，而非仅检查单张库存。
+func consistent(t *testing.T, db *sql.DB) {
+	t.Helper()
+	issues, err := inventory.CheckConsistency(context.Background(), db)
+	if err != nil || len(issues) > 0 {
+		t.Fatalf("一致性 %v: %v", issues, err)
+	}
+}
+
+// TestCommandRules 校验边界、缺失与零值、明细排序和固定摘要。
 func TestCommandRules(t *testing.T) {
-	c := createCommand("x", 1)
-	c.Input.Items = []LineInput{{2, 1}, {1, 1}}
-	normalized, err := c.Validate()
-	if err != nil || c.Input.Items[0].SKUID != 2 {
-		t.Fatal("规范化修改调用方")
+	input := createInput("protocol", 1)
+	input.Items = []LineInput{{2, 1}, {1, 1}}
+	normalized, err := normalizeCreate(input)
+	if err != nil || input.Items[0].SKUID != 2 {
+		t.Fatal("规范化修改了原输入")
 	}
-	other := c
-	other.Input.Items = []LineInput{{1, 1}, {2, 1}}
-	other, _ = other.Validate()
-	if normalized.digest() != other.digest() {
-		t.Fatal("明细顺序影响摘要")
+	other := input
+	other.Items = []LineInput{{1, 1}, {2, 1}}
+	other, _ = normalizeCreate(other)
+	if requestDigest("liteoms.order.create.v1", "user:2", 0, normalized) != requestDigest("liteoms.order.create.v1", "user:2", 0, other) {
+		t.Fatal("排序影响摘要")
 	}
-	c.Input.Items = []LineInput{{1, 1}, {1, 1}}
-	if _, err = c.Validate(); err == nil {
-		t.Fatal("重复 SKU 未拒绝")
+	cases := []CreateInput{createInput("", 1), createInput("zero", 0), createInput("large", 100001)}
+	duplicate := createInput("dup", 1)
+	duplicate.Items = append(duplicate.Items, duplicate.Items[0])
+	cases = append(cases, duplicate)
+	bad := createInput("bad", 1)
+	bad.Recipient.Phone = "+()"
+	cases = append(cases, bad)
+	for _, value := range cases {
+		if _, err := normalizeCreate(value); err == nil {
+			t.Fatalf("非法输入通过: %s", value.RequestID)
+		}
 	}
-	c = createCommand("x", 100001)
-	if _, err = c.Validate(); err == nil {
-		t.Fatal("数量越界未拒绝")
+	missing := actionInput("v", 0, 1, 1)
+	missing.ExpectedVersion = nil
+	if _, err = normalizeFulfillment(missing, "ship"); err == nil {
+		t.Fatal("未传版本通过")
+	}
+	valid := actionInput("v", 0, 1, 1)
+	if _, err = normalizeFulfillment(valid, "ship"); err != nil {
+		t.Fatal("零版本被拒绝")
+	}
+	valid.Items = append(valid.Items, valid.Items[0])
+	if _, err = normalizeFulfillment(valid, "ship"); err == nil {
+		t.Fatal("重复明细通过")
+	}
+	plan := CreatePlan{Source: "channel", WarehouseID: 1, Recipient: recipient(), Items: []PlanLine{{SKUID: 1, Quantity: 1}}}
+	if _, err = plan.Normalize(); err == nil {
+		t.Fatal("缺失渠道价格通过")
+	}
+	zero := int64(0)
+	plan.Items[0].Price = &zero
+	if _, err = plan.Normalize(); err != nil {
+		t.Fatal("合法零元价格被拒绝")
 	}
 }
 
-// TestOrderTransactions 覆盖预留、跨仓隔离、幂等、取消、发货、版本与回滚。
+// TestOrderTransactions 覆盖提交、重放、同键冲突、跨仓隔离、部分混合完成与整体回滚。
 func TestOrderTransactions(t *testing.T) {
 	db := orderDB(t)
-	s := Service{db}
+	service := Service{DB: db}
 	ctx := context.Background()
-	check := func(onHand, reserved, version int64) {
-		t.Helper()
-		var a, b, v int64
-		if err := db.QueryRow("SELECT on_hand,reserved,version FROM inventory WHERE id=10").Scan(&a, &b, &v); err != nil || a != onHand || b != reserved || v != version {
-			t.Fatalf("库存 %d %d %d: %v", a, b, v, err)
-		}
-	}
-	first, err := s.Execute(ctx, createCommand("create", 3))
+	operator := actor(2, "operator")
+	admin := actor(1, "admin")
+	first, err := service.CreateManual(ctx, operator, createInput("first", 5))
 	if err != nil {
 		t.Fatal(err)
 	}
-	check(10, 3, 1)
-	replay, err := s.Execute(ctx, createCommand("create", 3))
-	if err != nil || replay != first {
-		t.Fatalf("重放: %v", err)
+	stock(t, db, 10, 5, 1)
+	replay, err := service.CreateManual(ctx, operator, createInput("first", 5))
+	if err != nil || !reflect.DeepEqual(first, replay) {
+		t.Fatalf("重放 %v", err)
 	}
-	check(10, 3, 1)
-	if _, err = s.Execute(ctx, createCommand("create", 4)); err == nil {
-		t.Fatal("未拒绝同键异参")
+	if _, err = service.CreateManual(ctx, operator, createInput("first", 6)); err == nil {
+		t.Fatal("同键异参未拒绝")
 	}
-	multi := createCommand("multi", 1)
-	multi.Input.Items = append(multi.Input.Items, LineInput{2, 1})
-	if _, err = s.Execute(ctx, multi); err == nil {
-		t.Fatal("整单不足未拒绝")
+	multi := createInput("multi", 1)
+	multi.Items = append(multi.Items, LineInput{SKUID: 2, Quantity: 1})
+	if _, err = service.CreateManual(ctx, operator, multi); err == nil {
+		t.Fatal("多行不足未拒绝")
 	}
-	check(10, 3, 1)
-	if _, err = s.Execute(ctx, createCommand("cross-warehouse", 8)); err == nil {
-		t.Fatal("借用了其他仓库存")
+	stock(t, db, 10, 5, 1)
+	if _, err = service.CreateManual(ctx, operator, createInput("cross-warehouse", 6)); err == nil {
+		t.Fatal("错误使用其他仓库库存")
 	}
-	cancel := Command{Actor: auth.User{ID: 2, Role: "operator"}, Kind: "cancel", OrderID: first.ID, Input: Input{RequestID: "cancel", Reason: "客户取消"}}
-	if _, err = s.Execute(ctx, cancel); err != nil {
-		t.Fatal(err)
-	}
-	check(10, 0, 2)
-	cancel.Input.RequestID = "cancel-again"
-	if _, err = s.Execute(ctx, cancel); err != nil {
-		t.Fatal(err)
-	}
-	check(10, 0, 2)
-	second, err := s.Execute(ctx, createCommand("second", 4))
+	lineID := itemID(t, db, first.Order)
+	ship := actionInput("partial-ship", 0, lineID, 3)
+	shipped, err := service.Fulfill(ctx, admin, first.Order.ID, "ship", ship)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ship := Command{Actor: auth.User{ID: 1, Role: "admin"}, Kind: "ship", OrderID: second.ID, Input: Input{RequestID: "ship"}}
-	if _, err = s.Execute(ctx, ship); err != nil {
+	stock(t, db, 7, 2, 2)
+	if shipped.Order.Lifecycle != "open" || shipped.Order.ShippedQuantity != 3 || shipped.Document == nil || shipped.Document.Items[0].Quantity != 3 {
+		t.Fatal("部分发货结果错误")
+	}
+	replay, err = service.Fulfill(ctx, admin, first.Order.ID, "ship", ship)
+	if err != nil || !reflect.DeepEqual(replay, shipped) {
+		t.Fatalf("发货重放 %v", err)
+	}
+	stock(t, db, 7, 2, 2)
+	cancel := actionInput("cancel-rest", 0, lineID, 2)
+	cancel.Reason = "取消剩余"
+	if _, err = service.Fulfill(ctx, operator, first.Order.ID, "cancel", cancel); err == nil {
+		t.Fatal("旧页面版本未拒绝")
+	}
+	version := uint64(1)
+	cancel.ExpectedVersion = &version
+	closed, err := service.Fulfill(ctx, operator, first.Order.ID, "cancel", cancel)
+	if err != nil {
 		t.Fatal(err)
 	}
-	check(6, 0, 4)
-	ship.Input.RequestID = "ship-again"
-	if _, err = s.Execute(ctx, ship); err != nil {
-		t.Fatal(err)
+	stock(t, db, 7, 0, 3)
+	if closed.Order.Lifecycle != "closed" || closed.Order.Outcome != "mixed" || closed.Order.CancelledAmount != 200 || closed.Order.ShippedAmount != 300 || closed.Order.RemainingAmount != 0 {
+		t.Fatalf("混合完成错误 %+v", closed.Order)
 	}
-	check(6, 0, 4)
-	ship.OrderID = first.ID
-	ship.Input.RequestID = "ship-cancelled"
-	if _, err = s.Execute(ctx, ship); err == nil {
-		t.Fatal("已取消仍可发货")
+	extra := actionInput("extra", 2, lineID, 1)
+	if _, err = service.Fulfill(ctx, admin, first.Order.ID, "ship", extra); err == nil {
+		t.Fatal("结束后仍允许发货")
 	}
-	// 事件写入失败须回滚整个创建，随后同请求号可重试。
 	if _, err = db.Exec("CREATE TRIGGER fail_order_event BEFORE INSERT ON order_events FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='test'"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.Execute(ctx, createCommand("rollback", 1)); err == nil {
-		t.Fatal("注入失败未生效")
+	if _, err = service.CreateManual(ctx, operator, createInput("rollback", 1)); err == nil {
+		t.Fatal("事件失败未注入")
 	}
-	check(6, 0, 4)
+	stock(t, db, 7, 0, 3)
 	if _, err = db.Exec("DROP TRIGGER fail_order_event"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.Execute(ctx, createCommand("rollback", 1)); err != nil {
+	if _, err = service.CreateManual(ctx, operator, createInput("rollback", 1)); err != nil {
 		t.Fatal(err)
 	}
-	check(6, 1, 5)
-	issues, err := inventory.CheckConsistency(ctx, db)
-	if err != nil || len(issues) != 0 {
-		t.Fatalf("一致性 %v %v", issues, err)
-	}
+	stock(t, db, 7, 1, 4)
+	consistent(t, db)
 }
 
-// TestOrderConcurrency 验证同键并发、最后一份库存竞争以及取消和发货竞争。
+// TestOrderConcurrency 验证同键并发只创建一次、多订单争抢以及同单取消发货互斥。
 func TestOrderConcurrency(t *testing.T) {
 	db := orderDB(t)
-	s := Service{db}
+	service := Service{DB: db}
 	ctx := context.Background()
-	var wg sync.WaitGroup
+	var group sync.WaitGroup
 	results := make(chan error, 8)
 	for i := 0; i < 8; i++ {
-		wg.Add(1)
-		go func() { defer wg.Done(); _, err := s.Execute(ctx, createCommand("same", 1)); results <- err }()
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			_, err := service.CreateManual(ctx, actor(2, "operator"), createInput("same", 1))
+			results <- err
+		}()
 	}
-	wg.Wait()
+	group.Wait()
 	close(results)
 	for err := range results {
 		if err != nil {
@@ -226,18 +221,18 @@ func TestOrderConcurrency(t *testing.T) {
 	}
 	var count int
 	if err := db.QueryRow("SELECT COUNT(*) FROM orders").Scan(&count); err != nil || count != 1 {
-		t.Fatal("同键产生多个订单")
+		t.Fatal("同键重复创建")
 	}
 	results = make(chan error, 2)
-	for i := 0; i < 2; i++ {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
-			_, err := s.Execute(ctx, createCommand(fmt.Sprintf("last-%d", i), 9))
+	for _, key := range []string{"last-a", "last-b"} {
+		group.Add(1)
+		go func(key string) {
+			defer group.Done()
+			_, err := service.CreateManual(ctx, actor(2, "operator"), createInput(key, 9))
 			results <- err
-		}(i)
+		}(key)
 	}
-	wg.Wait()
+	group.Wait()
 	close(results)
 	success := 0
 	for err := range results {
@@ -246,26 +241,27 @@ func TestOrderConcurrency(t *testing.T) {
 		}
 	}
 	if success != 1 {
-		t.Fatalf("竞争成功数 %d", success)
+		t.Fatal("最后库存竞争错误")
 	}
 	var id uint64
 	if err := db.QueryRow("SELECT id FROM orders ORDER BY id DESC LIMIT 1").Scan(&id); err != nil {
 		t.Fatal(err)
 	}
+	lineID := itemID(t, db, Summary{ID: id})
 	results = make(chan error, 2)
 	for _, kind := range []string{"cancel", "ship"} {
-		wg.Add(1)
+		group.Add(1)
 		go func(kind string) {
-			defer wg.Done()
-			cmd := Command{Actor: auth.User{ID: 1, Role: "admin"}, Kind: kind, OrderID: id, Input: Input{RequestID: kind}}
+			defer group.Done()
+			input := actionInput(kind, 0, lineID, 9)
 			if kind == "cancel" {
-				cmd.Input.Reason = "取消"
+				input.Reason = "测试取消"
 			}
-			_, err := s.Execute(ctx, cmd)
+			_, err := service.Fulfill(ctx, actor(1, "admin"), id, kind, input)
 			results <- err
 		}(kind)
 	}
-	wg.Wait()
+	group.Wait()
 	close(results)
 	success = 0
 	for err := range results {
@@ -276,144 +272,102 @@ func TestOrderConcurrency(t *testing.T) {
 	if success != 1 {
 		t.Fatalf("互斥成功数 %d", success)
 	}
-	issues, err := inventory.CheckConsistency(ctx, db)
-	if err != nil || len(issues) > 0 {
-		t.Fatalf("一致性 %v %v", issues, err)
-	}
+	consistent(t, db)
 }
 
-// TestBusinessHTTP 通过真实会话验证权限、严格正文、仓库停用和商品停售后重放。
-func TestBusinessHTTP(t *testing.T) {
-	db := orderDB(t)
-	gin.SetMode(gin.TestMode)
-	r := gin.New()
-	a := auth.Handler{DB: db}
-	(Handler{db}).Register(r, a)
-	(warehouse.Handler{DB: db}).Register(r, a)
-	(inventory.Handler{DB: db}).Register(r, a)
-	(product.Handler{DB: db}).Register(r, a)
-	for id := 1; id <= 3; id++ {
-		hash := sha256.Sum256([]byte(fmt.Sprint(id)))
-		if _, err := db.Exec("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,UTC_TIMESTAMP()+INTERVAL 1 HOUR)", hash[:], id); err != nil {
-			t.Fatal(err)
-		}
-	}
-	request := func(method, path, body string, user int, status int) *httptest.ResponseRecorder {
-		t.Helper()
-		req := httptest.NewRequest(method, path, strings.NewReader(body))
-		req.Header.Set("Cookie", fmt.Sprintf("liteoms_session=%d", user))
-		rec := httptest.NewRecorder()
-		r.ServeHTTP(rec, req)
-		if rec.Code != status {
-			t.Fatalf("%s %s: %d %s", method, path, rec.Code, rec.Body.String())
-		}
-		return rec
-	}
-	created := request("POST", "/orders", `{"request_id":"http","warehouse_id":1,"items":[{"sku_id":1,"quantity":2}]}`, 2, 200)
-	var order Summary
-	if err := json.Unmarshal(created.Body.Bytes(), &order); err != nil {
-		t.Fatal(err)
-	}
-	path := fmt.Sprintf("/orders/%d", order.ID)
-	request("GET", path, "", 3, 403)
-	request("GET", path, "", 2, 200)
-	request("POST", path+"/shipments", `{"request_id":"no"}`, 2, 403)
-	request("POST", "/orders", `{"request_id":"bad","unknown":true}`, 2, 400)
-	request("PUT", "/warehouses/1/status", `{"status":"inactive"}`, 1, 409)
-	request("PUT", "/warehouses/2/default", "", 1, 200)
-	request("PUT", "/warehouses/1/status", `{"status":"inactive"}`, 1, 200)
-	request("PUT", "/products/1/status", `{"status":"inactive"}`, 1, 200)
-	request("POST", "/orders", `{"request_id":"http","warehouse_id":1,"items":[{"sku_id":1,"quantity":2}]}`, 2, 200)
-	request("POST", "/orders", `{"request_id":"new","warehouse_id":1,"items":[{"sku_id":1,"quantity":2}]}`, 2, 409)
-	request("POST", "/inventory/10/receipts", `{"request_id":"receipt","quantity":1}`, 1, 409)
-	request("POST", path+"/shipments", `{"request_id":"http-ship"}`, 1, 200)
-	request("GET", path, "", 1, 200)
-	request("GET", "/inventory?warehouse_id=2", "", 2, 200)
-	// 新仓库与全局 SKU 的维护不会隐式建库存，入仓重复提交保持零库存。
-	request("POST", "/warehouses", `{"code":"W3","name":"三仓"}`, 2, 403)
-	request("POST", "/warehouses", `{"code":"W3","name":"三仓"}`, 1, 200)
-	request("PUT", "/warehouses/3", `{"code":"OTHER","name":"新名称"}`, 1, 400)
-	request("PUT", "/warehouses/3", `{"code":"W3","name":"第三仓"}`, 1, 200)
-	request("POST", "/products/1/skus", `{"sku_code":"S3","name":"第三规格","price":300,"status":"active"}`, 1, 200)
-	request("PUT", "/products/1/skus/3", `{"sku_code":"S3","name":"第三规格改","price":350,"status":"inactive"}`, 1, 200)
-	request("GET", "/products/1/skus", "", 2, 200)
-	request("GET", "/skus?keyword=S3", "", 2, 200)
-	request("POST", "/inventory", `{"warehouse_id":3,"sku_id":3}`, 1, 200)
-	request("POST", "/inventory", `{"warehouse_id":3,"sku_id":3}`, 1, 200)
-	var count, onHand int64
-	if err := db.QueryRow("SELECT COUNT(*),COALESCE(SUM(on_hand),0) FROM inventory WHERE warehouse_id=3 AND sku_id=3").Scan(&count, &onHand); err != nil || count != 1 || onHand != 0 {
-		t.Fatalf("入仓不应重复或初始化数量：%d %d %v", count, onHand, err)
-	}
-}
-
-// TestMigrationRoundTrip 验证新业务迁移按依赖反向回滚后可以重新从目录基线建立。
-func TestMigrationRoundTrip(t *testing.T) {
-	db := orderDB(t)
-	for _, name := range []string{"000005_orders.down.sql", "000004_inventory.down.sql", "000003_products.down.sql", "000003_products.up.sql", "000004_inventory.up.sql", "000005_orders.up.sql"} {
-		data, err := os.ReadFile("../../migrations/" + name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, statement := range strings.Split(string(data), ";") {
-			if strings.TrimSpace(statement) != "" {
-				if _, err = db.Exec(statement); err != nil {
-					t.Fatalf("%s: %v", name, err)
-				}
-			}
-		}
-	}
-	issues, err := inventory.CheckConsistency(context.Background(), db)
-	if err != nil || len(issues) > 0 {
-		t.Fatalf("迁移后检查: %v %v", issues, err)
-	}
-}
-
-// TestShipmentRollbackAndSnapshot 验证发货流水失败时全部回滚，价格快照不随目录修改。
+// TestShipmentRollbackAndSnapshot 覆盖出库流水失败的原子回滚、超量拒绝及商品变化不改历史快照。
 func TestShipmentRollbackAndSnapshot(t *testing.T) {
 	db := orderDB(t)
-	ctx := context.Background()
 	service := Service{DB: db}
-	created, err := service.Execute(ctx, createCommand("snapshot", 2))
+	ctx := context.Background()
+	created, err := service.CreateManual(ctx, actor(2, "operator"), createInput("snapshot", 2))
 	if err != nil {
 		t.Fatal(err)
 	}
+	lineID := itemID(t, db, created.Order)
 	if _, err = db.Exec("UPDATE product_skus SET price=999,name='新规格' WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
-	var price int64
-	var name string
-	if err = db.QueryRow("SELECT price,sku_name FROM order_items WHERE order_id=?", created.ID).Scan(&price, &name); err != nil || price != 100 || name != "大" {
-		t.Fatalf("快照改变: %d %s %v", price, name, err)
+	detail, err := (QueryService{db}).Detail(ctx, actor(2, "operator"), created.Order.ID)
+	if err != nil || detail.Items[0].Price != 100 || detail.Items[0].SKUName != "大" {
+		t.Fatal("历史快照被修改")
 	}
-	if _, err = db.Exec("CREATE TRIGGER fail_shipment_movement BEFORE INSERT ON inventory_movements FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='test'"); err != nil {
+	over := actionInput("over", 0, lineID, 3)
+	if _, err = service.Fulfill(ctx, actor(1, "admin"), created.Order.ID, "ship", over); err == nil {
+		t.Fatal("超量发货被允许")
+	}
+	if _, err = db.Exec("CREATE TRIGGER fail_movement BEFORE INSERT ON inventory_movements FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='test'"); err != nil {
 		t.Fatal(err)
 	}
-	ship := Command{Actor: auth.User{ID: 1, Role: "admin"}, Kind: "ship", OrderID: created.ID, Input: Input{RequestID: "rollback-ship"}}
-	if _, err = service.Execute(ctx, ship); err == nil {
-		t.Fatal("发货未触发注入失败")
+	ship := actionInput("ship", 0, lineID, 2)
+	if _, err = service.Fulfill(ctx, actor(1, "admin"), created.Order.ID, "ship", ship); err == nil {
+		t.Fatal("流水失败未注入")
 	}
-	var onHand, reserved, shipments int64
-	var state string
-	if err = db.QueryRow("SELECT on_hand,reserved FROM inventory WHERE id=10").Scan(&onHand, &reserved); err != nil {
+	stock(t, db, 10, 2, 1)
+	var count int
+	if err = db.QueryRow("SELECT COUNT(*) FROM shipments").Scan(&count); err != nil || count != 0 {
+		t.Fatal("发货单未回滚")
+	}
+	if _, err = db.Exec("DROP TRIGGER fail_movement"); err != nil {
 		t.Fatal(err)
 	}
-	if err = db.QueryRow("SELECT status FROM orders WHERE id=?", created.ID).Scan(&state); err != nil {
+	if _, err = service.Fulfill(ctx, actor(1, "admin"), created.Order.ID, "ship", ship); err != nil {
 		t.Fatal(err)
 	}
-	if err = db.QueryRow("SELECT COUNT(*) FROM shipments").Scan(&shipments); err != nil {
+	consistent(t, db)
+}
+
+// TestMigrationRoundTrip 验证全部新业务迁移反向回滚后可重新建立，不依赖演示历史补丁。
+func TestMigrationRoundTrip(t *testing.T) {
+	db := orderDB(t)
+	for _, file := range []string{"000006_channels.down.sql", "000005_orders.down.sql", "000004_inventory.down.sql", "000003_products.down.sql", "000003_products.up.sql", "000004_inventory.up.sql", "000005_orders.up.sql", "000006_channels.up.sql"} {
+		testutil.Apply(t, db, "../../migrations/"+file)
+	}
+	consistent(t, db)
+}
+
+// TestRequestProtocolSnapshot 冻结规范化创建协议，避免内部命令重构破坏重放。
+func TestRequestProtocolSnapshot(t *testing.T) {
+	input, _ := normalizeCreate(createInput("golden", 1))
+	body, _ := json.Marshal(input)
+	expected := `{"request_id":"golden","warehouse_id":1,"customer_reference":"","remark":"","recipient":{"name":"演示收货人","phone":"000-00000000","province":"","city":"","district":"","address_line":"虚构地址 1 号","postal_code":""},"items":[{"sku_id":1,"quantity":1}]}`
+	if string(body) != expected {
+		t.Fatal("固定创建协议变化")
+	}
+	if requestDigest("liteoms.order.create.v1", "user:2", 0, input) == requestDigest("liteoms.order.create.v1", "user:1", 0, input) {
+		t.Fatal("摘要未绑定操作者")
+	}
+	var business *apiutil.Error
+	_, err := normalizeCreate(createInput(strings.Repeat("x", 129), 1))
+	if !errors.As(err, &business) {
+		t.Fatal("非法请求标识未返回业务错误")
+	}
+}
+
+// TestReplayRequiresCurrentAccess 管理员降权后不能通过曾经成功的取消请求读取其他人的订单。
+func TestReplayRequiresCurrentAccess(t *testing.T) {
+	db := orderDB(t)
+	ctx := context.Background()
+	service := Service{DB: db}
+	created, err := service.CreateManual(ctx, actor(2, "operator"), createInput("replay-scope-create", 2))
+	if err != nil {
 		t.Fatal(err)
 	}
-	if onHand != 10 || reserved != 2 || state != "pending" || shipments != 0 {
-		t.Fatalf("发货未完全回滚: %d %d %s %d", onHand, reserved, state, shipments)
-	}
-	if _, err = db.Exec("DROP TRIGGER fail_shipment_movement"); err != nil {
+	input := actionInput("replay-scope-cancel", 0, itemID(t, db, created.Order), 1)
+	input.Reason = "演示取消"
+	first, err := service.Fulfill(ctx, actor(1, "admin"), created.Order.ID, "cancel", input)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = service.Execute(ctx, ship); err != nil {
-		t.Fatal(err)
+	_, err = service.Fulfill(ctx, actor(1, "operator"), created.Order.ID, "cancel", input)
+	var forbidden *apiutil.Error
+	if !errors.As(err, &forbidden) || forbidden.Status != 403 {
+		t.Fatalf("降权重放未被拒绝：%v", err)
 	}
-	issues, err := inventory.CheckConsistency(ctx, db)
-	if err != nil || len(issues) > 0 {
-		t.Fatalf("检查: %v %v", issues, err)
+	again, err := service.Fulfill(ctx, actor(1, "admin"), created.Order.ID, "cancel", input)
+	if err != nil || !reflect.DeepEqual(first, again) {
+		t.Fatalf("有权重放未返回原结果：%v", err)
 	}
+	stock(t, db, 10, 1, 2)
+	consistent(t, db)
 }

@@ -34,6 +34,21 @@ func Conflict(code, message string) error { return &Error{409, code, message} }
 func Fail(c *gin.Context, err error) {
 	var business *Error
 	var dbError *mysql.MySQLError
+	// 日志仅接收稳定错误码与数据库编号，绝不接收错误原文。
+	code := "internal_error"
+	if errors.As(err, &business) {
+		code = business.Code
+	} else if errors.Is(err, sql.ErrNoRows) {
+		code = "not_found"
+	} else if errors.As(err, &dbError) {
+		c.Set("safe_database_number", dbError.Number)
+		if dbError.Number == 1062 {
+			code = "duplicate"
+		} else if dbError.Number == 1213 || dbError.Number == 1205 {
+			code = "busy"
+		}
+	}
+	c.Set("safe_error_code", code)
 	switch {
 	case errors.As(err, &business):
 		c.JSON(business.Status, gin.H{"code": business.Code, "error": business.Message})

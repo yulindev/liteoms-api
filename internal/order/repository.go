@@ -2,51 +2,57 @@ package order
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"github.com/yulindev/liteoms-api/internal/apiutil"
+	"github.com/yulindev/liteoms-api/internal/identity"
 	"github.com/yulindev/liteoms-api/internal/inventory"
 	"sort"
-	"time"
 )
 
-// queryer 允许只读方法同时接收连接池和事务，写方法只接收明确的 *sql.Tx。
+// authorizeFulfillment 在读取幂等响应前校验当前角色范围；普通读取不改变共同写事务的锁顺序。
+// 订单来源和创建人不可变，事务内仍会在订单锁之后再次检查权限。
+func authorizeFulfillment(ctx context.Context, q queryer, actor identity.Actor, id uint64) error {
+	if actor.Role == "admin" {
+		return nil
+	}
+	var scope Summary
+	var owner sql.NullInt64
+	if err := q.QueryRowContext(ctx, "SELECT source_type,created_by FROM orders WHERE id=?", id).Scan(&scope.SourceType, &owner); err != nil {
+		return err
+	}
+	if owner.Valid {
+		value := uint64(owner.Int64)
+		scope.CreatedBy = &value
+	}
+	return access(actor, scope)
+}
+
+// queryer 允许只读 SQL 接收事务或连接池；写方法只接收 *sql.Tx。
 type queryer interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }
 
-// summarySQL 是订单表示的公共列顺序，仓库名取当前名称，其余业务字段取订单快照。
-const summarySQL = "SELECT o.id,o.order_no,o.warehouse_id,w.name,o.created_by,o.customer_reference,o.remark,o.currency,o.total_amount,o.status,o.version,o.created_at FROM orders o JOIN warehouses w ON w.id=o.warehouse_id"
-
-// scanSummary 统一读取订单并将数据库 UTC 时间转为 RFC3339。
-func scanSummary(row interface{ Scan(...any) error }) (Summary, error) {
-	var out Summary
-	var created time.Time
-	err := row.Scan(&out.ID, &out.OrderNo, &out.WarehouseID, &out.WarehouseName, &out.CreatedBy, &out.CustomerReference, &out.Remark, &out.Currency, &out.TotalAmount, &out.Status, &out.Version, &created)
-	out.CreatedAt = created.UTC().Format(time.RFC3339Nano)
-	return out, err
-}
-
-// readSummary 写路径只锁订单行，避免查询连接仓库时意外扩大锁范围。
-func readSummary(ctx context.Context, q queryer, id uint64, lock bool) (Summary, error) {
-	if lock {
-		var locked uint64
-		if err := q.QueryRowContext(ctx, "SELECT id FROM orders WHERE id=? FOR UPDATE", id).Scan(&locked); err != nil {
-			return Summary{}, err
-		}
-	}
-	return scanSummary(q.QueryRowContext(ctx, summarySQL+" WHERE o.id=?", id))
-}
-
-// allocation 是事务内使用的明细快照及其库存、预留定位，不直接暴露给 HTTP。
+// allocation 为事务内目录/预留定位，Quantity 在创建中为订购量，在履约中为剩余量。
 type allocation struct {
 	ItemID, SKUID, InventoryID, ReservationID uint64
 	ProductName, SKUName, SKUCode             string
 	Price, Quantity                           int64
 }
 
-// loadCatalog 按商品 ID、SKU ID 顺序读取共享锁；价格和可销售状态在同一事务内确定。
-func loadCatalog(ctx context.Context, tx *sql.Tx, input Input) ([]allocation, error) {
+// number 生成不可预测的业务单号；唯一性最终由数据库唯一键保证。
+func number(prefix string) (string, error) {
+	raw := make([]byte, 16)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	return prefix + hex.EncodeToString(raw), nil
+}
+
+// loadCatalog 先商品、后 SKU 共享锁；手工用目录价格，渠道用计划中的成交价格。
+func loadCatalog(ctx context.Context, tx *sql.Tx, input CreatePlan) ([]allocation, error) {
 	productIDs := make([]uint64, 0)
 	seen := map[uint64]bool{}
 	for _, line := range input.Items {
@@ -83,6 +89,9 @@ func loadCatalog(ctx context.Context, tx *sql.Tx, input Input) ([]allocation, er
 			return nil, apiutil.Conflict("sku_inactive", "SKU 已停售")
 		}
 		line.ProductName = names[productID]
+		if input.Source == "channel" {
+			line.Price = *inputLine.Price
+		}
 		if err := tx.QueryRowContext(ctx, "SELECT id FROM inventory WHERE warehouse_id=? AND sku_id=?", input.WarehouseID, line.SKUID).Scan(&line.InventoryID); err != nil {
 			if err == sql.ErrNoRows {
 				return nil, apiutil.Conflict("inventory_not_admitted", "SKU 尚未加入所选仓库")
@@ -94,7 +103,7 @@ func loadCatalog(ctx context.Context, tx *sql.Tx, input Input) ([]allocation, er
 	return lines, nil
 }
 
-// lockInventories 对全部库存排序去重后加锁，避免多 SKU 反向获取库存锁。
+// lockInventories 去重排序后锁定库存，调用方对每条库存聚合写入一次。
 func lockInventories(ctx context.Context, tx *sql.Tx, lines []allocation) (map[uint64]inventory.LockedStock, error) {
 	ids := make([]uint64, 0, len(lines))
 	for _, line := range lines {
@@ -115,9 +124,9 @@ func lockInventories(ctx context.Context, tx *sql.Tx, lines []allocation) (map[u
 	return stocks, nil
 }
 
-// loadReservations 仅定位当前订单的预留，数量在获取库存锁后重新读取。
-func loadReservations(ctx context.Context, tx *sql.Tx, id uint64) ([]allocation, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT r.id,r.inventory_id,r.order_item_id FROM inventory_reservations r JOIN order_items i ON i.id=r.order_item_id WHERE i.order_id=? ORDER BY r.inventory_id,r.id", id)
+// loadReservations 校验 SKU 和仓库归属，再定位当前订单分配，数量随后持锁重读。
+func loadReservations(ctx context.Context, tx *sql.Tx, orderID, warehouseID uint64) ([]allocation, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT r.id,r.inventory_id,r.order_item_id,i.sku_id,s.sku_id,s.warehouse_id FROM inventory_reservations r JOIN order_items i ON i.id=r.order_item_id JOIN inventory s ON s.id=r.inventory_id WHERE i.order_id=? ORDER BY r.inventory_id,r.id", orderID)
 	if err != nil {
 		return nil, err
 	}
@@ -125,53 +134,26 @@ func loadReservations(ctx context.Context, tx *sql.Tx, id uint64) ([]allocation,
 	lines := make([]allocation, 0)
 	for rows.Next() {
 		var line allocation
-		if err = rows.Scan(&line.ReservationID, &line.InventoryID, &line.ItemID); err != nil {
+		var sku, warehouse uint64
+		if err = rows.Scan(&line.ReservationID, &line.InventoryID, &line.ItemID, &line.SKUID, &sku, &warehouse); err != nil {
 			return nil, err
+		}
+		if sku != line.SKUID || warehouse != warehouseID {
+			return nil, apiutil.Conflict("reservation_integrity", "库存分配归属不一致")
 		}
 		lines = append(lines, line)
 	}
 	return lines, rows.Err()
 }
 
-// lockReservation 锁定预留并读取剩余数量，不能依赖事务外页面值。
-func lockReservation(ctx context.Context, tx *sql.Tx, line *allocation) error {
-	return tx.QueryRowContext(ctx, "SELECT quantity-released_quantity-consumed_quantity FROM inventory_reservations WHERE id=? FOR UPDATE", line.ReservationID).Scan(&line.Quantity)
-}
-
-// finishReservation 按固定操作写释放或消耗数量；SQL 列名只来自代码常量。
-func finishReservation(ctx context.Context, tx *sql.Tx, line allocation, kind string, shipmentID uint64) error {
-	column := "released_quantity"
-	if kind == "consume" {
-		column = "consumed_quantity"
-	}
-	if _, err := tx.ExecContext(ctx, "UPDATE inventory_reservations SET "+column+"="+column+"+? WHERE id=?", line.Quantity, line.ReservationID); err != nil {
-		return err
-	}
-	if kind == "consume" {
-		_, err := tx.ExecContext(ctx, "INSERT INTO shipment_items(shipment_id,order_item_id,reservation_id,quantity) VALUES(?,?,?,?)", shipmentID, line.ItemID, line.ReservationID, line.Quantity)
-		return err
-	}
-	return nil
-}
-
-// setTerminal 只允许从待发货进入终态，同时写对应完成时间和版本。
-func setTerminal(ctx context.Context, tx *sql.Tx, id uint64, state string) error {
-	column := "cancelled_at"
-	if state == "shipped" {
-		column = "shipped_at"
-	}
-	_, err := tx.ExecContext(ctx, "UPDATE orders SET status=?,version=version+1,"+column+"=UTC_TIMESTAMP(6) WHERE id=? AND status='pending'", state, id)
+// reservationEvent 记录与库存变更同事务的数量事件，系统预留的人工 ID 为 SQL NULL。
+func reservationEvent(ctx context.Context, tx *sql.Tx, id uint64, kind string, delta int64, actor identity.Actor, requestID string, shipment, cancellation any) error {
+	_, err := tx.ExecContext(ctx, "INSERT INTO reservation_events(reservation_id,type,quantity_change,actor_type,actor_key,operator_id,request_id,shipment_id,cancellation_id) VALUES(?,?,?,?,?,?,?,?,?)", id, kind, delta, actor.Type, actor.Key, actor.UserID, requestID, shipment, cancellation)
 	return err
 }
 
-// orderEvent 追加业务事件，不在此独立提交事务。
-func orderEvent(ctx context.Context, tx *sql.Tx, id uint64, kind string, actor uint64, reason string) error {
-	_, err := tx.ExecContext(ctx, "INSERT INTO order_events(order_id,type,operator_id,reason) VALUES(?,?,?,?)", id, kind, actor, reason)
-	return err
-}
-
-// reservationEvent 追加预留变化；shipment 为 nil 时表示没有发货单来源。
-func reservationEvent(ctx context.Context, tx *sql.Tx, id uint64, kind string, delta int64, actor uint64, shipment any) error {
-	_, err := tx.ExecContext(ctx, "INSERT INTO reservation_events(reservation_id,type,quantity_change,operator_id,shipment_id) VALUES(?,?,?,?,?)", id, kind, delta, actor, shipment)
+// orderEvent 把单据与请求串联到订单时间线，原因只作为安全文本展示。
+func orderEvent(ctx context.Context, tx *sql.Tx, id uint64, kind string, actor identity.Actor, requestID, reason string, shipment, cancellation any) error {
+	_, err := tx.ExecContext(ctx, "INSERT INTO order_events(order_id,type,actor_type,actor_key,operator_id,request_id,reason,shipment_id,cancellation_id) VALUES(?,?,?,?,?,?,?,?,?)", id, kind, actor.Type, actor.Key, actor.UserID, requestID, reason, shipment, cancellation)
 	return err
 }

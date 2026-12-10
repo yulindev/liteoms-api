@@ -3,6 +3,69 @@ info:
   title: LiteOMS API
   version: 0.1.0
 paths:
+  /ready:
+    get:
+      description: 数据库连接、迁移版本、dirty 状态和关键结构就绪；检查总超时一秒。工作器配置为零不会影响就绪。
+      responses:
+        '200':
+          description: 数据库已就绪
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [ready] }
+        '503':
+          description: 尚未就绪；不返回内部错误详情
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, error]
+                properties:
+                  code: { type: string, enum: [not_ready] }
+                  error: { type: string }
+  /cancellations/{id}:
+    $ref: './fulfillment.yaml#/paths/~1cancellations~1{id}'
+  /shipments/{id}:
+    $ref: './fulfillment.yaml#/paths/~1shipments~1{id}'
+  /orders/{id}/events:
+    $ref: './fulfillment.yaml#/paths/~1orders~1{id}~1events'
+  /inventory/{inventoryId}/reservations:
+    $ref: './fulfillment.yaml#/paths/~1inventory~1{inventoryId}~1reservations'
+  /channel-stores:
+    $ref: './channels.yaml#/paths/~1channel-stores'
+  /channel-stores/{id}:
+    $ref: './channels.yaml#/paths/~1channel-stores~1{id}'
+  /channel-stores/{id}/sku-mappings:
+    $ref: './channels.yaml#/paths/~1channel-stores~1{id}~1sku-mappings'
+  /channel-stores/{id}/sku-mappings/{mappingId}:
+    $ref: './channels.yaml#/paths/~1channel-stores~1{id}~1sku-mappings~1{mappingId}'
+  /external-orders/{id}:
+    $ref: './channels.yaml#/paths/~1external-orders~1{id}'
+  /external-orders/{id}/resolutions:
+    $ref: './channels.yaml#/paths/~1external-orders~1{id}~1resolutions'
+  /external-orders/{id}/resolution-preview:
+    $ref: './channels.yaml#/paths/~1external-orders~1{id}~1resolution-preview'
+  /import-jobs:
+    $ref: './channels.yaml#/paths/~1import-jobs'
+  /import-jobs/sample:
+    $ref: './channels.yaml#/paths/~1import-jobs~1sample'
+  /import-jobs/{id}:
+    $ref: './channels.yaml#/paths/~1import-jobs~1{id}'
+  /import-job-items:
+    $ref: './channels.yaml#/paths/~1import-job-items'
+  /import-job-items/{id}:
+    $ref: './channels.yaml#/paths/~1import-job-items~1{id}'
+  /import-job-items/{id}/attempts:
+    $ref: './channels.yaml#/paths/~1import-job-items~1{id}~1attempts'
+  /import-job-items/{id}/actions:
+    $ref: './channels.yaml#/paths/~1import-job-items~1{id}~1actions'
+  /import-job-items/{id}/retries:
+    $ref: './channels.yaml#/paths/~1import-job-items~1{id}~1retries'
+  /import-job-items/{id}/resolutions:
+    $ref: './channels.yaml#/paths/~1import-job-items~1{id}~1resolutions'
   /warehouses:
     $ref: './fulfillment.yaml#/paths/~1warehouses'
   /warehouses/{id}:

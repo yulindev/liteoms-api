@@ -106,5 +106,7 @@ func (h Handler) write(kind string) gin.HandlerFunc {
 
 // writeError 输出稳定错误码及安全提示，数据库细节不向客户端返回。
 func writeError(c *gin.Context, status int, code, message string) {
+	// 稳定业务码用于请求完成日志，不转储原因或底层错误。
+	c.Set("safe_error_code", code)
 	c.JSON(status, gin.H{"code": code, "error": message})
 }

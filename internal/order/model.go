@@ -1,148 +1,274 @@
-// Package order 实现手工订单的事务编排，库存数量写入交给 inventory 模块。
+// Package order 提供数量驱动的订单创建、取消和发货，共同事务由应用用例持有。
 package order
 
 import (
-	"crypto/sha256"
-	"encoding/json"
 	"github.com/yulindev/liteoms-api/internal/apiutil"
-	"github.com/yulindev/liteoms-api/internal/auth"
+	"github.com/yulindev/liteoms-api/internal/identity"
 	"sort"
 )
 
-// MaxLines、MaxQuantity 与 MaxAmount 分别限制明细数、每行件数和总金额（分）。
+// 数量、单价、总额边界分别为行数、件数、分和 JS 安全整数。
 const (
 	MaxLines          = 50
 	MaxQuantity int64 = 100000
+	MaxPrice    int64 = 100000000000
 	MaxAmount   int64 = 9007199254740991
 )
 
-// LineInput 是下单 SKU 和件数，不接受客户端价格。
+// Recipient 为不可变收货快照，电话和邮编按字符串保存以保留前导零。
+type Recipient struct {
+	Name        string `json:"name"`
+	Phone       string `json:"phone"`
+	Province    string `json:"province"`
+	City        string `json:"city"`
+	District    string `json:"district"`
+	AddressLine string `json:"address_line"`
+	PostalCode  string `json:"postal_code"`
+}
+
+// Validate 对快照做完整长度、必填、UTF-8 和电话字符校验，不限定单一国家手机号。
+func (r Recipient) Validate() error {
+	if !apiutil.Text(r.Name, 100, true) || !apiutil.Text(r.Phone, 40, true) || !apiutil.Text(r.AddressLine, 500, true) || !apiutil.Text(r.Province, 100, false) || !apiutil.Text(r.City, 100, false) || !apiutil.Text(r.District, 100, false) || !apiutil.Text(r.PostalCode, 20, false) {
+		return apiutil.Invalid
+	}
+	digits := 0
+	for _, ch := range r.Phone {
+		if ch >= '0' && ch <= '9' {
+			digits++
+			continue
+		}
+		if ch != '+' && ch != '-' && ch != ' ' && ch != '(' && ch != ')' {
+			return apiutil.Invalid
+		}
+	}
+	if digits < 3 {
+		return apiutil.Invalid
+	}
+	return nil
+}
+
+// LineInput 为手工创建输入，不允许客户端指定价格。
 type LineInput struct {
-	SKUID    uint64 `json:"sku_id"`   // 全局 SKU 标识，与库存标识不同
-	Quantity int64  `json:"quantity"` // 件数，具体含义由操作类型决定
+	SKUID    uint64 `json:"sku_id"`
+	Quantity int64  `json:"quantity"`
 }
 
-// Input 是首版订单写请求；创建与取消、发货接受的字段由 Validate 区分。
-type Input struct {
-	RequestID         string      `json:"request_id"`                   // 一次操作的幂等标识，重试必须复用
-	WarehouseID       uint64      `json:"warehouse_id,omitempty"`       // 明确指定的履约仓库标识
-	CustomerReference string      `json:"customer_reference,omitempty"` // 客户参考信息，不参与金额计算
-	Remark            string      `json:"remark,omitempty"`             // 订单备注，最多一千字符
-	Items             []LineInput `json:"items,omitempty"`              // 订单明细或原始下单明细
-	Reason            string      `json:"reason,omitempty"`             // 取消或操作原因原文
+// CreateInput 是固定手工创建协议的业务字段；可选文本缺省统一为空字符串。
+type CreateInput struct {
+	RequestID         string      `json:"request_id"`
+	WarehouseID       uint64      `json:"warehouse_id"`
+	CustomerReference string      `json:"customer_reference"`
+	Remark            string      `json:"remark"`
+	Recipient         Recipient   `json:"recipient"`
+	Items             []LineInput `json:"items"`
 }
 
-// Command 绑定可信操作者、操作种类和路径目标，均不从正文取值。
-type Command struct {
-	Actor   auth.User
-	Kind    string
-	OrderID uint64
-	Input   Input
+// FulfillmentLine 按订单明细选择本次数量，不能使用 SKU ID 代替订单明细 ID。
+type FulfillmentLine struct {
+	OrderItemID uint64 `json:"order_item_id"`
+	Quantity    int64  `json:"quantity"`
 }
 
-// Validate 校验并规范化副本；对明细排序不会修改调用方的原切片。
-func (c Command) Validate() (Command, error) {
-	v := c.Input
-	if c.Actor.ID == 0 || (c.Actor.Role != "admin" && c.Actor.Role != "operator") || !apiutil.RequestPattern.MatchString(v.RequestID) || !apiutil.Text(v.Remark, 1000, false) || !apiutil.Text(v.CustomerReference, 200, false) || !apiutil.Text(v.Reason, 1000, false) {
-		return c, apiutil.Invalid
+// FulfillmentInput 固定取消/发货协议，指针版本区分未传与合法零版本。
+type FulfillmentInput struct {
+	RequestID       string            `json:"request_id"`
+	ExpectedVersion *uint64           `json:"expected_order_version"`
+	Items           []FulfillmentLine `json:"items"`
+	Reason          string            `json:"reason"`
+	CarrierName     string            `json:"carrier_name"`
+	TrackingNo      string            `json:"tracking_no"`
+	Remark          string            `json:"remark"`
+}
+
+// PlanLine 是内部规范化输入，渠道提供已校验的成交价格，手工价格由目录读取。
+type PlanLine struct {
+	SKUID    uint64 `json:"sku_id"`
+	Quantity int64  `json:"quantity"`
+	Price    *int64 `json:"price"`
+}
+
+// CreatePlan 是手工和渠道共同使用的内部创建计划，绝不直接绑定 HTTP 正文。
+type CreatePlan struct {
+	Source            string     `json:"source"`
+	WarehouseID       uint64     `json:"warehouse_id"`
+	CustomerReference string     `json:"customer_reference"`
+	Remark            string     `json:"remark"`
+	Recipient         Recipient  `json:"recipient"`
+	Items             []PlanLine `json:"items"`
+}
+
+// Normalize 校验并返回排序后的副本；价格来源与订单来源严格绑定。
+func (p CreatePlan) Normalize() (CreatePlan, error) {
+	if p.Source != "manual" && p.Source != "channel" {
+		return p, apiutil.Invalid
 	}
-	if c.Kind == "create" {
-		if c.OrderID != 0 || v.WarehouseID == 0 || v.WarehouseID > 9007199254740991 || len(v.Items) == 0 || len(v.Items) > MaxLines || v.Reason != "" {
-			return c, apiutil.Invalid
+	if p.WarehouseID == 0 || p.WarehouseID > 9007199254740991 || !apiutil.Text(p.CustomerReference, 200, false) || !apiutil.Text(p.Remark, 1000, false) || len(p.Items) < 1 || len(p.Items) > MaxLines {
+		return p, apiutil.Invalid
+	}
+	if err := p.Recipient.Validate(); err != nil {
+		return p, err
+	}
+	p.Items = append([]PlanLine(nil), p.Items...)
+	sort.Slice(p.Items, func(i, j int) bool { return p.Items[i].SKUID < p.Items[j].SKUID })
+	for i, line := range p.Items {
+		if line.SKUID == 0 || line.SKUID > 9007199254740991 || line.Quantity < 1 || line.Quantity > MaxQuantity || (i > 0 && p.Items[i-1].SKUID == line.SKUID) {
+			return p, apiutil.Invalid
 		}
-		c.Input.Items = append([]LineInput(nil), v.Items...)
-		sort.Slice(c.Input.Items, func(i, j int) bool { return c.Input.Items[i].SKUID < c.Input.Items[j].SKUID })
-		for i, line := range c.Input.Items {
-			if line.SKUID == 0 || line.SKUID > 9007199254740991 || line.Quantity <= 0 || line.Quantity > MaxQuantity || (i > 0 && line.SKUID == c.Input.Items[i-1].SKUID) {
-				return c, apiutil.Invalid
-			}
+		if p.Source == "manual" && line.Price != nil {
+			return p, apiutil.Invalid
 		}
-	} else {
-		if c.OrderID == 0 || c.OrderID > 9007199254740991 || v.WarehouseID != 0 || len(v.Items) != 0 || v.Remark != "" || v.CustomerReference != "" {
-			return c, apiutil.Invalid
-		}
-		switch c.Kind {
-		case "cancel":
-			if !apiutil.Text(v.Reason, 1000, true) {
-				return c, apiutil.Invalid
-			}
-		case "ship":
-			if c.Actor.Role != "admin" {
-				return c, &apiutil.Error{Status: 403, Code: "forbidden", Message: "仅管理员可发货"}
-			}
-			if v.Reason != "" {
-				return c, apiutil.Invalid
-			}
-		default:
-			return c, apiutil.Invalid
+		if p.Source == "channel" && (line.Price == nil || *line.Price < 0 || *line.Price > MaxPrice) {
+			return p, apiutil.Invalid
 		}
 	}
-	return c, nil
+	return p, nil
 }
 
-// digest 固定 liteoms.order.v1 协议，显式选取业务字段，角色本身不参与业务摘要。
-func (c Command) digest() [32]byte {
-	payload := struct {
-		Schema  string `json:"schema"`
-		ActorID uint64 `json:"actor_id"`
-		Kind    string `json:"kind"`     // 服务端确定的业务操作类型
-		OrderID uint64 `json:"order_id"` // 路径指定的订单标识，创建时为零
-		Input   Input  `json:"input"`    // 经严格解析的业务请求内容
-	}{"liteoms.order.v1", c.Actor.ID, c.Kind, c.OrderID, c.Input}
-	data, _ := json.Marshal(payload)
-	return sha256.Sum256(data)
+// normalizeCreate 统一摘要中的明细顺序，不修改页面传入的原切片。
+func normalizeCreate(v CreateInput) (CreateInput, error) {
+	if !apiutil.RequestPattern.MatchString(v.RequestID) {
+		return v, apiutil.Invalid
+	}
+	plan := CreatePlan{Source: "manual", WarehouseID: v.WarehouseID, CustomerReference: v.CustomerReference, Remark: v.Remark, Recipient: v.Recipient}
+	for _, line := range v.Items {
+		plan.Items = append(plan.Items, PlanLine{SKUID: line.SKUID, Quantity: line.Quantity})
+	}
+	plan, err := plan.Normalize()
+	if err != nil {
+		return v, err
+	}
+	v.Items = make([]LineInput, len(plan.Items))
+	for i, line := range plan.Items {
+		v.Items[i] = LineInput{line.SKUID, line.Quantity}
+	}
+	return v, nil
 }
 
-// Summary 为订单列表和首次成功响应；金额单位为分，时间使用 UTC 文本。
+// normalizeFulfillment 按明细排序并验证操作专属字段，空文本与缺省文本语义一致。
+func normalizeFulfillment(v FulfillmentInput, kind string) (FulfillmentInput, error) {
+	if !apiutil.RequestPattern.MatchString(v.RequestID) || v.ExpectedVersion == nil || *v.ExpectedVersion > 9007199254740991 || len(v.Items) < 1 || len(v.Items) > MaxLines || !apiutil.Text(v.Reason, 1000, false) || !apiutil.Text(v.CarrierName, 100, false) || !apiutil.Text(v.TrackingNo, 100, false) || !apiutil.Text(v.Remark, 1000, false) {
+		return v, apiutil.Invalid
+	}
+	if kind == "cancel" {
+		if !apiutil.Text(v.Reason, 1000, true) || v.CarrierName != "" || v.TrackingNo != "" || v.Remark != "" {
+			return v, apiutil.Invalid
+		}
+	} else if kind != "ship" || v.Reason != "" {
+		return v, apiutil.Invalid
+	}
+	v.Items = append([]FulfillmentLine(nil), v.Items...)
+	sort.Slice(v.Items, func(i, j int) bool { return v.Items[i].OrderItemID < v.Items[j].OrderItemID })
+	for i, line := range v.Items {
+		if line.OrderItemID == 0 || line.OrderItemID > 9007199254740991 || line.Quantity < 1 || line.Quantity > MaxQuantity || (i > 0 && v.Items[i-1].OrderItemID == line.OrderItemID) {
+			return v, apiutil.Invalid
+		}
+	}
+	return v, nil
+}
+
+// Summary 仅返回订单摘要和数量/金额进度，不泄露收货正文。
 type Summary struct {
-	ID                uint64 `json:"id"`                 // 内部资源标识，接口使用安全整数
-	OrderNo           string `json:"order_no"`           // 服务端生成的唯一订单号
-	WarehouseID       uint64 `json:"warehouse_id"`       // 明确指定的履约仓库标识
-	WarehouseName     string `json:"warehouse_name"`     // 当前仓库展示名称
-	CreatedBy         uint64 `json:"created_by"`         // 来自登录身份的创建人标识
-	CustomerReference string `json:"customer_reference"` // 客户参考信息，不参与金额计算
-	Remark            string `json:"remark"`             // 订单备注，最多一千字符
-	Currency          string `json:"currency"`           // 币种，首版固定 CNY
-	TotalAmount       int64  `json:"total_amount"`       // 后端计算的订单总额，单位为分
-	Status            string `json:"status"`             // 当前业务状态，允许值由服务校验
-	Version           uint64 `json:"version"`            // 并发版本，数量或状态变化时递增
-	CreatedAt         string `json:"created_at"`         // UTC 时间文本
+	ID                   uint64  `json:"id"`
+	OrderNo              string  `json:"order_no"`
+	SourceType           string  `json:"source_type"`
+	WarehouseID          uint64  `json:"warehouse_id"`
+	WarehouseName        string  `json:"warehouse_name"`
+	CreatedBy            *uint64 `json:"created_by"`
+	CustomerReference    string  `json:"customer_reference"`
+	Remark               string  `json:"remark"`
+	Currency             string  `json:"currency"`
+	TotalAmount          int64   `json:"total_amount"`
+	Lifecycle            string  `json:"lifecycle"`
+	Version              uint64  `json:"version"`
+	CreatedAt            string  `json:"created_at"`
+	ClosedAt             *string `json:"closed_at"`
+	OrderedQuantity      int64   `json:"ordered_quantity"`
+	RemainingQuantity    int64   `json:"remaining_quantity"`
+	CancelledQuantity    int64   `json:"cancelled_quantity"`
+	ShippedQuantity      int64   `json:"shipped_quantity"`
+	CancelledAmount      int64   `json:"cancelled_amount"`
+	ShippedAmount        int64   `json:"shipped_amount"`
+	RemainingAmount      int64   `json:"remaining_amount"`
+	FulfillmentProgress  string  `json:"fulfillment_progress"`
+	CancellationProgress string  `json:"cancellation_progress"`
+	Outcome              string  `json:"outcome"`
 }
 
-// Item 展示快照、预留数量和首版履约进度，后续可扩展部分处理。
+// Item 返回快照与从预留汇总的数量事实。
 type Item struct {
-	ID          uint64 `json:"id"`                 // 内部资源标识，接口使用安全整数
-	SKUID       uint64 `json:"sku_id"`             // 全局 SKU 标识，与库存标识不同
-	ProductName string `json:"product_name"`       // 下单时商品名称快照
-	SKUName     string `json:"sku_name"`           // 下单时规格名称快照
-	SKUCode     string `json:"sku_code"`           // 下单时规格编码快照
-	Price       int64  `json:"price"`              // 成交单价或目录单价，单位为分
-	Quantity    int64  `json:"quantity"`           // 件数，具体含义由操作类型决定
-	Reserved    int64  `json:"remaining_reserved"` // 仍待履约的预留件数
-	Released    int64  `json:"released_quantity"`  // 已取消释放的件数
-	Consumed    int64  `json:"consumed_quantity"`  // 已完成出库的件数
+	ID          uint64 `json:"id"`
+	SKUID       uint64 `json:"sku_id"`
+	ProductName string `json:"product_name"`
+	SKUName     string `json:"sku_name"`
+	SKUCode     string `json:"sku_code"`
+	Price       int64  `json:"price"`
+	Quantity    int64  `json:"quantity"`
+	Reserved    int64  `json:"remaining_reserved"`
+	Released    int64  `json:"released_quantity"`
+	Consumed    int64  `json:"consumed_quantity"`
 }
 
-// Detail 同时展示订单快照、发货记录和事件。
+// DocumentLine 是已完成单据的明细事实，绑定具体预留与订单明细。
+type DocumentLine struct {
+	OrderItemID   uint64 `json:"order_item_id"`
+	ReservationID uint64 `json:"reservation_id"`
+	Quantity      int64  `json:"quantity"`
+	SKUCode       string `json:"sku_code"`
+	SKUName       string `json:"sku_name"`
+}
+
+// Document 统一查询表示，但取消和发货在数据库与用例中分别建模。
+type Document struct {
+	ID          uint64         `json:"id"`
+	Number      string         `json:"number"`
+	Kind        string         `json:"kind"`
+	OrderID     uint64         `json:"order_id"`
+	OperatorID  uint64         `json:"operator_id"`
+	Reason      string         `json:"reason"`
+	CarrierName string         `json:"carrier_name"`
+	TrackingNo  string         `json:"tracking_no"`
+	Remark      string         `json:"remark"`
+	CreatedAt   string         `json:"created_at"`
+	Items       []DocumentLine `json:"items"`
+}
+
+// Event 记录可信身份和本次请求、单据来源，系统执行不伪装人工用户。
+type Event struct {
+	ID             uint64  `json:"id"`
+	Type           string  `json:"type"`
+	ActorType      string  `json:"actor_type"`
+	ActorKey       string  `json:"actor_key"`
+	OperatorID     *uint64 `json:"operator_id"`
+	Reason         string  `json:"reason"`
+	RequestID      string  `json:"request_id"`
+	ShipmentID     *uint64 `json:"shipment_id"`
+	CancellationID *uint64 `json:"cancellation_id"`
+	CreatedAt      string  `json:"created_at"`
+}
+
+// Detail 使用一致性快照组合当前摘要、快照和有限历史；更多历史通过分页接口读取。
 type Detail struct {
 	Summary
-	Items     []Item     `json:"items"`     // 订单明细或原始下单明细
-	Shipments []Shipment `json:"shipments"` // 已完成的发货单记录
-	Events    []Event    `json:"events"`    // 按发生顺序排列的审计事件
+	Recipient     Recipient  `json:"recipient"`
+	Items         []Item     `json:"items"`
+	Shipments     []Document `json:"shipments"`
+	Cancellations []Document `json:"cancellations"`
+	Events        []Event    `json:"events"`
 }
 
-// Shipment 为已完成发货单，首版不创建未完成发货单。
-type Shipment struct {
-	ID         uint64 `json:"id"`          // 内部资源标识，接口使用安全整数
-	OperatorID uint64 `json:"operator_id"` // 来自登录身份的操作人标识
-	CreatedAt  string `json:"created_at"`  // UTC 时间文本
+// MutationResult 是首次成功响应，重试返回原单据和原订单版本，最新状态另行查询。
+type MutationResult struct {
+	Order    Summary   `json:"order"`
+	Document *Document `json:"document"`
 }
 
-// Event 是不可变的订单业务审计记录。
-type Event struct {
-	ID         uint64 `json:"id"`          // 内部资源标识，接口使用安全整数
-	Type       string `json:"type"`        // 业务事件种类
-	OperatorID uint64 `json:"operator_id"` // 来自登录身份的操作人标识
-	Reason     string `json:"reason"`      // 取消或操作原因原文
-	CreatedAt  string `json:"created_at"`  // UTC 时间文本
+// access 在查询和写入中统一限制人工资源范围，系统只允许内部创建渠道订单。
+func access(a identity.Actor, s Summary) error {
+	if !a.Valid() || a.Type != "user" {
+		return &apiutil.Error{Status: 403, Code: "forbidden", Message: "没有订单访问权限"}
+	}
+	if a.Role != "admin" && (s.SourceType != "manual" || s.CreatedBy == nil || *s.CreatedBy != *a.UserID) {
+		return &apiutil.Error{Status: 403, Code: "forbidden", Message: "没有订单访问权限"}
+	}
+	return nil
 }
