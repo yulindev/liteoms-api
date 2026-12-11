@@ -1,3 +1,20 @@
 /bin/
 /.cache/
 /.env
+
+# 本地环境配置，保留公开示例
+/.env.*
+!/.env.example
+
+# 测试覆盖率产物与运行日志
+/coverage/
+/coverage.out
+/logs/
+*.log
+
+# 编辑器个人配置与系统临时文件
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
