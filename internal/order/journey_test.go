@@ -104,8 +104,8 @@ func TestManualOrderJourneyHTTP(t *testing.T) {
 	request("补货", "POST", receiptPath, receipt, admin, 200)
 	request("补货重放", "POST", receiptPath, receipt, admin, 200)
 	adjustmentPath := fmt.Sprintf("/inventory/%d/adjustments", inventoryID)
-	request("旧版本盘点拒绝", "POST", adjustmentPath, map[string]any{"request_id": "stale", "target_on_hand": 12, "version": 0, "reason": "测试"}, admin, 409)
-	request("盘点成功", "POST", adjustmentPath, map[string]any{"request_id": "adjust", "target_on_hand": 12, "version": 1, "reason": "测试"}, admin, 200)
+	request("旧版本盘点拒绝", "POST", adjustmentPath, map[string]any{"request_id": "stale", "reason_code": "other", "target_on_hand": 12, "version": 0, "reason": "测试"}, admin, 409)
+	request("盘点成功", "POST", adjustmentPath, map[string]any{"request_id": "adjust", "reason_code": "other", "target_on_hand": 12, "version": 1, "reason": "测试"}, admin, 200)
 	input := CreateInput{RequestID: "journey-create", WarehouseID: warehouseID, Recipient: recipient(), Items: []LineInput{{SKUID: skuID, Quantity: 5}}}
 	created := mutation(request("创建并预留", "POST", "/orders", input, operator, 200))
 	repeated := mutation(request("创建重放", "POST", "/orders", input, operator, 200))
@@ -133,6 +133,7 @@ func TestManualOrderJourneyHTTP(t *testing.T) {
 	request("本人单据可查", "GET", documentPath, nil, operator, 200)
 	cancel := actionInput("partial-cancel", 0, lineID, 2)
 	cancel.Reason = "取消剩余"
+	cancel.ReasonCode = "other"
 	request("旧订单版本拒绝", "POST", orderPath+"/cancellations", cancel, operator, 409)
 	version := uint64(1)
 	cancel.ExpectedVersion = &version

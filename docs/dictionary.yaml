@@ -1,0 +1,1133 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "LiteOMS 字典接口",
+    "version": "0.1.0",
+    "description": "所有管理接口仅管理员，写操作以operator_id+request_id幂等。资源变更、revision和审计原子提交。无删除接口；无变化不递增版本。"
+  },
+  "paths": {
+    "/dictionary-types": {
+      "get": {
+        "summary": "分页查询类型（含停用）",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "inactive"
+              ]
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "builtin",
+                "custom"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；写入返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request：输入无效、未知字段或不完整PUT"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "管理接口仅管理员"
+          },
+          "404": {
+            "description": "not_found：类型、字典项或归属不存在"
+          },
+          "409": {
+            "description": "dictionary_code_conflict、dictionary_version_conflict、dictionary_capacity_exceeded、idempotency_conflict"
+          },
+          "500": {
+            "description": "服务错误；未知结果必须复用原请求确认"
+          }
+        }
+      },
+      "post": {
+        "summary": "创建自定义类型",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TypeCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；写入返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request：输入无效、未知字段或不完整PUT"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "管理接口仅管理员"
+          },
+          "404": {
+            "description": "not_found：类型、字典项或归属不存在"
+          },
+          "409": {
+            "description": "dictionary_code_conflict、dictionary_version_conflict、dictionary_capacity_exceeded、idempotency_conflict"
+          },
+          "500": {
+            "description": "服务错误；未知结果必须复用原请求确认"
+          }
+        }
+      }
+    },
+    "/dictionary-types/{id}": {
+      "get": {
+        "summary": "获取独立详情及当前版本",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；写入返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Record"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request：输入无效、未知字段或不完整PUT"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "管理接口仅管理员"
+          },
+          "404": {
+            "description": "not_found：类型、字典项或归属不存在"
+          },
+          "409": {
+            "description": "dictionary_code_conflict、dictionary_version_conflict、dictionary_capacity_exceeded、idempotency_conflict"
+          },
+          "500": {
+            "description": "服务错误；未知结果必须复用原请求确认"
+          }
+        }
+      },
+      "put": {
+        "summary": "完整替换名称、说明、排序，禁止修改编码及来源",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TypeUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；写入返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request：输入无效、未知字段或不完整PUT"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "管理接口仅管理员"
+          },
+          "404": {
+            "description": "not_found：类型、字典项或归属不存在"
+          },
+          "409": {
+            "description": "dictionary_code_conflict、dictionary_version_conflict、dictionary_capacity_exceeded、idempotency_conflict"
+          },
+          "500": {
+            "description": "服务错误；未知结果必须复用原请求确认"
+          }
+        }
+      }
+    },
+    "/dictionary-types/{id}/status": {
+      "put": {
+        "summary": "替换自身状态；类型停用不改写子项状态",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Status"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；写入返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request：输入无效、未知字段或不完整PUT"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "管理接口仅管理员"
+          },
+          "404": {
+            "description": "not_found：类型、字典项或归属不存在"
+          },
+          "409": {
+            "description": "dictionary_code_conflict、dictionary_version_conflict、dictionary_capacity_exceeded、idempotency_conflict"
+          },
+          "500": {
+            "description": "服务错误；未知结果必须复用原请求确认"
+          }
+        }
+      }
+    },
+    "/dictionary-types/{id}/items": {
+      "get": {
+        "summary": "分页查询指定类型所有字典项（含停用）",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "inactive"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；写入返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request：输入无效、未知字段或不完整PUT"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "管理接口仅管理员"
+          },
+          "404": {
+            "description": "not_found：类型、字典项或归属不存在"
+          },
+          "409": {
+            "description": "dictionary_code_conflict、dictionary_version_conflict、dictionary_capacity_exceeded、idempotency_conflict"
+          },
+          "500": {
+            "description": "服务错误；未知结果必须复用原请求确认"
+          }
+        }
+      },
+      "post": {
+        "summary": "创建字典项",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；写入返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request：输入无效、未知字段或不完整PUT"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "管理接口仅管理员"
+          },
+          "404": {
+            "description": "not_found：类型、字典项或归属不存在"
+          },
+          "409": {
+            "description": "dictionary_code_conflict、dictionary_version_conflict、dictionary_capacity_exceeded、idempotency_conflict"
+          },
+          "500": {
+            "description": "服务错误；未知结果必须复用原请求确认"
+          }
+        }
+      }
+    },
+    "/dictionary-types/{id}/items/{itemId}": {
+      "get": {
+        "summary": "获取独立详情及当前版本",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；写入返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Record"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request：输入无效、未知字段或不完整PUT"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "管理接口仅管理员"
+          },
+          "404": {
+            "description": "not_found：类型、字典项或归属不存在"
+          },
+          "409": {
+            "description": "dictionary_code_conflict、dictionary_version_conflict、dictionary_capacity_exceeded、idempotency_conflict"
+          },
+          "500": {
+            "description": "服务错误；未知结果必须复用原请求确认"
+          }
+        }
+      },
+      "put": {
+        "summary": "完整替换名称、说明、排序，禁止修改编码及来源",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；写入返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request：输入无效、未知字段或不完整PUT"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "管理接口仅管理员"
+          },
+          "404": {
+            "description": "not_found：类型、字典项或归属不存在"
+          },
+          "409": {
+            "description": "dictionary_code_conflict、dictionary_version_conflict、dictionary_capacity_exceeded、idempotency_conflict"
+          },
+          "500": {
+            "description": "服务错误；未知结果必须复用原请求确认"
+          }
+        }
+      }
+    },
+    "/dictionary-types/{id}/items/{itemId}/status": {
+      "put": {
+        "summary": "替换自身状态；类型停用不改写子项状态",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Status"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；写入返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request：输入无效、未知字段或不完整PUT"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "管理接口仅管理员"
+          },
+          "404": {
+            "description": "not_found：类型、字典项或归属不存在"
+          },
+          "409": {
+            "description": "dictionary_code_conflict、dictionary_version_conflict、dictionary_capacity_exceeded、idempotency_conflict"
+          },
+          "500": {
+            "description": "服务错误；未知结果必须复用原请求确认"
+          }
+        }
+      }
+    },
+    "/dictionaries/snapshot": {
+      "get": {
+        "summary": "已登录用户获取全部有效字典，含空类型",
+        "description": "只含启用类型和启用选项，按sort_order/id稳定排列。容量1MiB。鉴权后比较ETag，账号和角色隔离。服务端不缓存业务校验结果。",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "全量有效快照",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "private, no-cache"
+              },
+              "Vary": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Cookie"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "未变化，无正文",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或过期，即使ETag匹配也不返回304"
+          },
+          "500": {
+            "description": "服务异常"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "liteoms_session"
+      }
+    },
+    "schemas": {
+      "TypeCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "code",
+          "name",
+          "description",
+          "sort_order"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "sort_order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          }
+        }
+      },
+      "TypeUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "expected_version",
+          "name",
+          "description",
+          "sort_order"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "sort_order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          }
+        }
+      },
+      "ItemCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "code",
+          "label",
+          "description",
+          "sort_order"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "sort_order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          }
+        }
+      },
+      "ItemUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "expected_version",
+          "label",
+          "description",
+          "sort_order"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "sort_order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          }
+        }
+      },
+      "Status": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "expected_version",
+          "status"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ]
+          }
+        }
+      },
+      "Record": {
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "description",
+          "status",
+          "sort_order",
+          "version",
+          "created_at",
+          "updated_at",
+          "capabilities"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "type_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "builtin",
+              "custom"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ]
+          },
+          "sort_order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "capabilities": {
+            "type": "object",
+            "required": [
+              "can_edit",
+              "can_change_status"
+            ],
+            "properties": {
+              "can_edit": {
+                "type": "boolean"
+              },
+              "can_change_status": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      },
+      "Page": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Record"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "MutationResult": {
+        "type": "object",
+        "required": [
+          "dataset_id",
+          "dictionary_revision"
+        ],
+        "description": "type和item按资源二选一。重放返回首次资源和版本，不保证是当前最新资源。",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/Record"
+          },
+          "item": {
+            "$ref": "#/components/schemas/Record"
+          },
+          "dataset_id": {
+            "type": "string"
+          },
+          "dictionary_revision": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          }
+        }
+      },
+      "Snapshot": {
+        "type": "object",
+        "required": [
+          "dataset_id",
+          "revision",
+          "types"
+        ],
+        "properties": {
+          "dataset_id": {
+            "type": "string"
+          },
+          "types": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "required": [
+                "code",
+                "name",
+                "items"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "items": {
+                  "type": "array",
+                  "maxItems": 200,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "code",
+                      "label",
+                      "description",
+                      "sort_order"
+                    ],
+                    "properties": {
+                      "code": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "description": {
+                        "type": "string",
+                        "maxLength": 1000
+                      },
+                      "sort_order": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000000
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          }
+        }
+      }
+    }
+  }
+}

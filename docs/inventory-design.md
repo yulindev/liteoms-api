@@ -56,7 +56,7 @@ flowchart TD
 | 动态数量规则 | [operation.go](../internal/inventory/operation.go) | 必须拿到最新库存后才能判断的规则 |
 | 查询仓储 | [query_repository.go](../internal/inventory/query_repository.go) | 参数化 SQL、字面筛选和分页 |
 | 写仓储 | [repository.go](../internal/inventory/repository.go) | 行锁与各项写入 |
-| 幂等协议 | [request_digest.go](../internal/inventory/request_digest.go) | 唯一采用的固定 V1 摘要 |
+| 幂等协议 | [request_digest.go](../internal/inventory/request_digest.go) | 唯一采用的固定 V2 摘要 |
 | 查询类型 | [query_model.go](../internal/inventory/query_model.go) | 明确字段和泛型分页结果 |
 
 这三层是同一个 Go 包内的职责划分，没有额外拆成多个服务或框架。
@@ -141,13 +141,14 @@ Content-Type: application/json
   "request_id": "adjustment-demo-001",
   "target_on_hand": 12,
   "version": 1,
+  "reason_code": "stocktake_difference",
   "reason": "盘点发现数量差异"
 }
 ```
 
 这个示例接在“版本 0、实际 10 件，补货 5 件成功”之后，因此使用版本 1。
 盘点目标 12 表示“最终有 12 件”，而不是“再增加 12 件”。
-原因必填，目标非负且不能低于已预留数量。
+原因分类编码和文字原因必填；分类来自启用的 inventory_adjustment_reason。目标非负且不能低于已预留数量。
 
 如果目标与当前数量一致，返回 `changed=false`，保存请求结果，
 不新增流水、不递增库存版本。
@@ -158,7 +159,7 @@ Content-Type: application/json
 flowchart TD
     A["认证、角色校验和正文解析"] --> B["command.validate 静态校验"]
     B --> C["普通查询确认库存存在"]
-    C --> D["生成 V1 摘要并开启事务"]
+    C --> D["生成 V2 摘要并开启事务"]
     D --> E["INSERT 请求记录，占用唯一键"]
     E --> F{"是否重复键"}
     F -->|"否"| G["FOR UPDATE 锁定库存"]
@@ -171,7 +172,7 @@ flowchart TD
     L --> M["统一提交事务"]
     F -->|"是"| N["回滚当前事务释放锁"]
     N --> O["普通读取首次结果"]
-    O --> P{"摘要匹配 V1 协议"}
+    O --> P{"摘要匹配 V2 协议"}
     P -->|"是"| Q["返回首次响应"]
     P -->|"否"| R["409 幂等冲突"]
 ```
@@ -240,10 +241,10 @@ sequenceDiagram
 
 ### 摘要为什么单独定义
 
-摘要绑定请求标识、库存 ID、操作人、操作类型、数量、盘点版本和原因。
-新请求用固定协议 `liteoms.inventory.v1`，字段顺序和 JSON 编码约定被冻结。
+摘要绑定请求标识、库存 ID、操作人、操作类型、数量、盘点版本、原因分类编码和文字原因。
+新请求用固定协议 `liteoms.inventory.v2`，字段顺序和 JSON 编码约定被冻结。
 内部 `command` 增加日志或控制字段，不会自动改变摘要。
-本项目只支持这一种摘要协议，不尝试其他格式；已有摘要不匹配 V1 时返回冲突。
+本项目只支持这一种摘要协议，不尝试其他格式；已有摘要不匹配 V2 时返回冲突。
 
 相同 ID、相同摘要重放；相同 ID、内容不同返回 `409 idempotency_conflict`。
 首次响应是历史结果，不是重试时的最新库存；查看最新数量应重新查询列表。
@@ -296,7 +297,7 @@ SQL 使用参数绑定。库存按库存 ID 倒序，流水按流水 ID 倒序�
 | --- | --- |
 | 加法溢出、盘点版本、预留下限 | [operation_test.go](../internal/inventory/operation_test.go) |
 | 直接调用服务仍要校验、摘要协议固定 | [command_test.go](../internal/inventory/command_test.go) |
-| 提交、V1 重放、摘要冲突和并发 | [service_test.go](../internal/inventory/service_test.go) |
+| 提交、V2 重放、摘要冲突和并发 | [service_test.go](../internal/inventory/service_test.go) |
 | 登录权限、输入错误及异常脱敏 | [write_handler_test.go](../internal/inventory/write_handler_test.go) |
 | 字面搜索、分页、空列表和可用库存 | [query_test.go](../internal/inventory/query_test.go) |
 

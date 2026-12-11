@@ -42,7 +42,7 @@ func main() {
 		log.Fatal("请先完成身份表迁移并初始化管理员")
 	}
 	// 先核对迁移源存在，避免文件缺失时开始破坏性操作。
-	migrations := []string{"000003_products.up.sql", "000004_inventory.up.sql", "000005_orders.up.sql", "000006_channels.up.sql"}
+	migrations := []string{"000003_products.up.sql", "000004_inventory.up.sql", "000005_orders.up.sql", "000006_channels.up.sql", "000007_dictionaries.up.sql"}
 	contents := make([]string, 0, len(migrations))
 	for _, name := range migrations {
 		data, e := os.ReadFile(filepath.Join("migrations", name))
@@ -61,7 +61,7 @@ func main() {
 	if err != nil || len(issues) > 0 {
 		log.Fatal("一致性检查失败：", issues, err)
 	}
-	fmt.Println("本地业务库已重建，迁移版本 6；已保留账号，生成两个仓库、多 SKU、模拟店铺映射、补货流水和部分发货订单；一致性检查通过。")
+	fmt.Println("本地业务库已重建，迁移版本 7；已保留账号，生成两个仓库、多 SKU、模拟店铺映射、补货流水和部分发货订单；一致性检查通过。")
 }
 
 // rebuild 按依赖顺序删除已授权的演示业务表；MySQL DDL 不可整体回滚，执行期间服务应停止。
@@ -89,7 +89,7 @@ func rebuild(ctx context.Context, db *sql.DB, contents []string) error {
 			return err
 		}
 	}
-	tables := []string{"import_actions", "import_requests", "import_attempts", "import_job_items", "import_jobs", "external_order_resolutions", "external_orders", "channel_sku_mappings", "channel_stores", "order_requests", "order_events", "reservation_events", "order_cancellation_items", "order_cancellations", "order_recipients", "shipment_items", "shipments", "inventory_reservations", "order_items", "orders", "inventory_requests", "inventory_movements", "inventory", "warehouse_settings", "warehouses", "product_skus", "products"}
+	tables := []string{"dictionary_audit_logs", "dictionary_requests", "dictionary_items", "dictionary_types", "dictionary_state", "import_actions", "import_requests", "import_attempts", "import_job_items", "import_jobs", "external_order_resolutions", "external_orders", "channel_sku_mappings", "channel_stores", "order_requests", "order_events", "reservation_events", "order_cancellation_items", "order_cancellations", "order_recipients", "shipment_items", "shipments", "inventory_reservations", "order_items", "orders", "inventory_requests", "inventory_movements", "inventory", "warehouse_settings", "warehouses", "product_skus", "products"}
 	for _, table := range tables {
 		if _, err := db.ExecContext(ctx, "DROP TABLE IF EXISTS "+table); err != nil {
 			return err
@@ -112,7 +112,7 @@ func rebuild(ctx context.Context, db *sql.DB, contents []string) error {
 	if _, err = tx.ExecContext(ctx, "DELETE FROM schema_migrations"); err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, "INSERT INTO schema_migrations(version,dirty) VALUES(6,0)"); err != nil {
+	if _, err = tx.ExecContext(ctx, "INSERT INTO schema_migrations(version,dirty) VALUES(7,0)"); err != nil {
 		return err
 	}
 	return tx.Commit()

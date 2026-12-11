@@ -17,11 +17,12 @@ import (
 // writeInput 区分缺失的数量、目标数量和版本；价格与库存不混用。
 // 数值用指针是为了区分“没有提交”与“提交了 0”；盘点目标和版本的 0 都可能合法。
 type writeInput struct {
-	RequestID string  `json:"request_id"`
-	Quantity  *int64  `json:"quantity"`
-	Target    *int64  `json:"target_on_hand"`
-	Version   *uint64 `json:"version"`
-	Reason    string  `json:"reason"`
+	RequestID  string  `json:"request_id"`
+	Quantity   *int64  `json:"quantity"`
+	Target     *int64  `json:"target_on_hand"`
+	Version    *uint64 `json:"version"`
+	Reason     string  `json:"reason"`
+	ReasonCode string  `json:"reason_code"`
 }
 
 // write 为补货或盘点创建 HTTP 适配器，业务事务交给 execute。
@@ -53,7 +54,7 @@ func (h Handler) write(kind string) gin.HandlerFunc {
 			writeError(c, 401, "unauthenticated", "请先登录")
 			return
 		}
-		cmd := command{RequestID: input.RequestID, InventoryID: skuID, OperatorID: user.ID, Kind: kind, Reason: input.Reason}
+		cmd := command{RequestID: input.RequestID, InventoryID: skuID, OperatorID: user.ID, Kind: kind, Reason: input.Reason, ReasonCode: input.ReasonCode}
 		// HTTP 层只区分字段存在性及形状；数量、原因和标识的业务规则统一由 command.validate 处理。
 		if kind == "receipt" {
 			if input.Quantity == nil || input.Target != nil || input.Version != nil {

@@ -50,7 +50,7 @@ func selectMovements(ctx context.Context, db *sql.DB, id uint64, q pageQuery) ([
 	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM inventory_movements WHERE inventory_id=?", id).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := db.QueryContext(ctx, "SELECT id,type,quantity_change,before_on_hand,after_on_hand,operator_id,reason,created_at FROM inventory_movements WHERE inventory_id=? ORDER BY id DESC LIMIT ? OFFSET ?", id, q.PageSize, (q.Page-1)*q.PageSize) // rows 为流水游标。
+	rows, err := db.QueryContext(ctx, "SELECT id,type,quantity_change,before_on_hand,after_on_hand,operator_id,reason,reason_code,reason_label_snapshot,created_at FROM inventory_movements WHERE inventory_id=? ORDER BY id DESC LIMIT ? OFFSET ?", id, q.PageSize, (q.Page-1)*q.PageSize) // rows 为流水游标。
 	if err != nil {
 		return nil, 0, err
 	}
@@ -58,7 +58,7 @@ func selectMovements(ctx context.Context, db *sql.DB, id uint64, q pageQuery) ([
 	items := make([]movementItem, 0) // items 确保空列表为 []。
 	for rows.Next() {
 		var item movementItem // item 保存当前流水。
-		if err := rows.Scan(&item.ID, &item.Type, &item.QuantityChange, &item.BeforeOnHand, &item.AfterOnHand, &item.OperatorID, &item.Reason, &item.CreatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.Type, &item.QuantityChange, &item.BeforeOnHand, &item.AfterOnHand, &item.OperatorID, &item.Reason, &item.ReasonCode, &item.ReasonLabelSnapshot, &item.CreatedAt); err != nil {
 			return nil, 0, err
 		}
 		item.CreatedAt = item.CreatedAt.UTC() // 对外统一 UTC，JSON 序列化为带时区的时间文本。

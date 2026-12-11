@@ -52,7 +52,7 @@ func TestSchemaGate(t *testing.T) {
 		version int
 		dirty   bool
 		valid   bool
-	}{{5, false, false}, {7, false, false}, {6, true, false}, {6, false, true}} {
+	}{{6, false, false}, {8, false, false}, {7, true, false}, {7, false, true}} {
 		if _, err := db.Exec("DELETE FROM schema_migrations"); err != nil {
 			t.Fatal(err)
 		}

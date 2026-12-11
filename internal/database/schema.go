@@ -7,10 +7,11 @@ import (
 )
 
 // ExpectedSchemaVersion 是当前程序理解的唯一结构基线；新增迁移须同步调整并由测试核对。
-const ExpectedSchemaVersion = 6
+const ExpectedSchemaVersion = 7
 
 // requiredColumns 描述启动依赖的关键结构，不校验业务数据，不执行修复或迁移。
 var requiredColumns = map[string][]string{
+	"dictionary_types": {"id", "code", "version"}, "dictionary_items": {"id", "type_id", "version"}, "dictionary_state": {"dataset_id", "revision"}, "dictionary_requests": {"request_hash", "response_body"}, "dictionary_audit_logs": {"operator_id", "after_body"},
 	"users":                      {"id", "role", "status"},
 	"sessions":                   {"token_hash"},
 	"products":                   {"id"},
@@ -18,18 +19,18 @@ var requiredColumns = map[string][]string{
 	"warehouses":                 {"id"},
 	"warehouse_settings":         {"id"},
 	"inventory":                  {"id", "on_hand", "reserved", "version"},
-	"inventory_movements":        {"id", "shipment_id"},
+	"inventory_movements":        {"id", "shipment_id", "reason_code", "reason_label_snapshot"},
 	"inventory_requests":         {"request_id"},
 	"orders":                     {"id", "source_type", "lifecycle", "closed_at"},
 	"order_recipients":           {"order_id"},
 	"order_items":                {"id"},
 	"inventory_reservations":     {"id"},
-	"order_cancellations":        {"id"},
+	"order_cancellations":        {"id", "reason_code", "reason_label_snapshot"},
 	"order_cancellation_items":   {"id"},
 	"shipments":                  {"id"},
 	"shipment_items":             {"id"},
 	"reservation_events":         {"id"},
-	"order_events":               {"id"},
+	"order_events":               {"id", "reason_code", "reason_label_snapshot"},
 	"order_requests":             {"request_id"},
 	"channel_stores":             {"id"},
 	"channel_sku_mappings":       {"id"},

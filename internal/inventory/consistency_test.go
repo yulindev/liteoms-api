@@ -57,7 +57,12 @@ func TestConsistencyDetectsFulfillmentFaults(t *testing.T) {
 				if entry.kind == "cancel" {
 					reason = "演示取消"
 				}
-				_, err = service.Fulfill(ctx, actor, created.Order.ID, entry.kind, order.FulfillmentInput{RequestID: "check-action", ExpectedVersion: &version, Reason: reason, Items: []order.FulfillmentLine{{OrderItemID: detail.Items[0].ID, Quantity: 1}}})
+				_, err = service.Fulfill(ctx, actor, created.Order.ID, entry.kind, order.FulfillmentInput{RequestID: "check-action", ExpectedVersion: &version, Reason: reason, ReasonCode: func() string {
+					if entry.kind == "cancel" {
+						return "other"
+					}
+					return ""
+				}(), Items: []order.FulfillmentLine{{OrderItemID: detail.Items[0].ID, Quantity: 1}}})
 				if err != nil {
 					t.Fatal(err)
 				}

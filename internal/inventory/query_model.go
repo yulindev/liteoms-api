@@ -33,14 +33,16 @@ type stockItem struct {
 // QuantityChange=AfterOnHand-BeforeOnHand，正数表示增加，负数表示减少。
 // Reason 保留原因原文，流水只追加；商品信息后续修改不会改写这些数量事实。
 type movementItem struct {
-	ID             uint64    `json:"id"`
-	Type           string    `json:"type"`
-	QuantityChange int64     `json:"quantity_change"`
-	BeforeOnHand   int64     `json:"before_on_hand"`
-	AfterOnHand    int64     `json:"after_on_hand"`
-	OperatorID     uint64    `json:"operator_id"`
-	Reason         string    `json:"reason"`
-	CreatedAt      time.Time `json:"created_at"`
+	ID                  uint64    `json:"id"`
+	Type                string    `json:"type"`
+	QuantityChange      int64     `json:"quantity_change"`
+	BeforeOnHand        int64     `json:"before_on_hand"`
+	AfterOnHand         int64     `json:"after_on_hand"`
+	OperatorID          uint64    `json:"operator_id"`
+	Reason              string    `json:"reason"`
+	ReasonCode          string    `json:"reason_code"`
+	ReasonLabelSnapshot string    `json:"reason_label_snapshot"`
+	CreatedAt           time.Time `json:"created_at"`
 }
 
 // queryPage 为统一分页结果，Items 空时输出数组。

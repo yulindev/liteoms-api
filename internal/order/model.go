@@ -75,6 +75,7 @@ type FulfillmentInput struct {
 	ExpectedVersion *uint64           `json:"expected_order_version"`
 	Items           []FulfillmentLine `json:"items"`
 	Reason          string            `json:"reason"`
+	ReasonCode      string            `json:"reason_code,omitempty"` // 原因分类，取消必填；空值不参与发货原有摘要表示。
 	CarrierName     string            `json:"carrier_name"`
 	TrackingNo      string            `json:"tracking_no"`
 	Remark          string            `json:"remark"`
@@ -150,10 +151,10 @@ func normalizeFulfillment(v FulfillmentInput, kind string) (FulfillmentInput, er
 		return v, apiutil.Invalid
 	}
 	if kind == "cancel" {
-		if !apiutil.Text(v.Reason, 1000, true) || v.CarrierName != "" || v.TrackingNo != "" || v.Remark != "" {
+		if !apiutil.Text(v.ReasonCode, 64, true) || !apiutil.Text(v.Reason, 1000, true) || v.CarrierName != "" || v.TrackingNo != "" || v.Remark != "" {
 			return v, apiutil.Invalid
 		}
-	} else if kind != "ship" || v.Reason != "" {
+	} else if kind != "ship" || v.Reason != "" || v.ReasonCode != "" {
 		return v, apiutil.Invalid
 	}
 	v.Items = append([]FulfillmentLine(nil), v.Items...)
@@ -219,31 +220,35 @@ type DocumentLine struct {
 
 // Document 统一查询表示，但取消和发货在数据库与用例中分别建模。
 type Document struct {
-	ID          uint64         `json:"id"`
-	Number      string         `json:"number"`
-	Kind        string         `json:"kind"`
-	OrderID     uint64         `json:"order_id"`
-	OperatorID  uint64         `json:"operator_id"`
-	Reason      string         `json:"reason"`
-	CarrierName string         `json:"carrier_name"`
-	TrackingNo  string         `json:"tracking_no"`
-	Remark      string         `json:"remark"`
-	CreatedAt   string         `json:"created_at"`
-	Items       []DocumentLine `json:"items"`
+	ID                  uint64         `json:"id"`
+	Number              string         `json:"number"`
+	Kind                string         `json:"kind"`
+	OrderID             uint64         `json:"order_id"`
+	OperatorID          uint64         `json:"operator_id"`
+	Reason              string         `json:"reason"`
+	ReasonCode          string         `json:"reason_code"`
+	ReasonLabelSnapshot string         `json:"reason_label_snapshot"`
+	CarrierName         string         `json:"carrier_name"`
+	TrackingNo          string         `json:"tracking_no"`
+	Remark              string         `json:"remark"`
+	CreatedAt           string         `json:"created_at"`
+	Items               []DocumentLine `json:"items"`
 }
 
 // Event 记录可信身份和本次请求、单据来源，系统执行不伪装人工用户。
 type Event struct {
-	ID             uint64  `json:"id"`
-	Type           string  `json:"type"`
-	ActorType      string  `json:"actor_type"`
-	ActorKey       string  `json:"actor_key"`
-	OperatorID     *uint64 `json:"operator_id"`
-	Reason         string  `json:"reason"`
-	RequestID      string  `json:"request_id"`
-	ShipmentID     *uint64 `json:"shipment_id"`
-	CancellationID *uint64 `json:"cancellation_id"`
-	CreatedAt      string  `json:"created_at"`
+	ID                  uint64  `json:"id"`
+	Type                string  `json:"type"`
+	ActorType           string  `json:"actor_type"`
+	ActorKey            string  `json:"actor_key"`
+	OperatorID          *uint64 `json:"operator_id"`
+	Reason              string  `json:"reason"`
+	ReasonCode          string  `json:"reason_code"`
+	ReasonLabelSnapshot string  `json:"reason_label_snapshot"`
+	RequestID           string  `json:"request_id"`
+	ShipmentID          *uint64 `json:"shipment_id"`
+	CancellationID      *uint64 `json:"cancellation_id"`
+	CreatedAt           string  `json:"created_at"`
 }
 
 // Detail 使用一致性快照组合当前摘要、快照和有限历史；更多历史通过分页接口读取。

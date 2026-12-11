@@ -42,17 +42,18 @@ func TestServiceRejectsInvalidCommand(t *testing.T) {
 	// 零库存盘点、零版本及千字原因均是有效边界。
 	valid.Kind = "adjustment"
 	valid.Quantity = 0
+	valid.ReasonCode = "other"
 	valid.Reason = strings.Repeat("中", 1000)
 	if err := valid.validate(); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// TestRequestDigestV1Protocol 固定 V1 协议快照，避免字段改名或排序破坏重放。
-func TestRequestDigestV1Protocol(t *testing.T) {
-	cmd := command{RequestID: "golden", InventoryID: 1, OperatorID: 2, Kind: "receipt", Quantity: 5, Reason: "入库"} // cmd 为 V1 摘要样例。
-	want := sha256.Sum256([]byte(`{"schema":"liteoms.inventory.v1","request_id":"golden","inventory_id":1,"operator_id":2,"kind":"receipt","quantity":5,"version":0,"reason":"入库"}`))
-	if requestDigestV1(cmd) != want {
-		t.Fatal("V1 摘要协议发生变化")
+// TestRequestDigestV2Protocol 固定 V2 协议快照，避免字段改名或排序破坏重放。
+func TestRequestDigestV2Protocol(t *testing.T) {
+	cmd := command{RequestID: "golden", InventoryID: 1, OperatorID: 2, Kind: "receipt", Quantity: 5, Reason: "入库"} // cmd 为 V2 摘要样例。
+	want := sha256.Sum256([]byte(`{"schema":"liteoms.inventory.v2","request_id":"golden","inventory_id":1,"operator_id":2,"kind":"receipt","quantity":5,"version":0,"reason_code":"","reason":"入库"}`))
+	if requestDigestV2(cmd) != want {
+		t.Fatal("V2 摘要协议发生变化")
 	}
 }

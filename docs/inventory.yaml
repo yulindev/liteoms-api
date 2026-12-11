@@ -119,11 +119,12 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [request_id, target_on_hand, version, reason]
+              required: [request_id, target_on_hand, version, reason_code, reason]
               properties:
                 request_id: { $ref: '#/components/schemas/RequestID' }
                 target_on_hand: { type: integer, format: int64, minimum: 0, maximum: 1000000 }
                 version: { type: integer, minimum: 0, maximum: 18446744073709551615 }
+                reason_code: { type: string, pattern: '^[a-z][a-z0-9_]{0,63}$', description: 必填启用的inventory_adjustment_reason选项；历史成功请求先重放 }
                 reason: { type: string, minLength: 1, maxLength: 1000, description: 不能全为空白 }
       responses:
         '200': { $ref: '#/components/responses/WriteSuccess' }
@@ -190,6 +191,8 @@ components:
         before_on_hand: { type: integer, format: int64 }
         after_on_hand: { type: integer, format: int64 }
         operator_id: { type: integer }
+        reason_code: { type: string }
+        reason_label_snapshot: { type: string, description: 操作时的原因名称，旧流水为空 }
         reason: { type: string }
         created_at: { type: string, format: date-time }
     Error:
@@ -215,7 +218,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     Conflict:
-      description: idempotency_conflict、inventory_version_conflict 、reserved_stock_conflict 或 warehouse_inactive；版本冲突需刷新重新确认，并作为新操作使用新请求标识
+      description: idempotency_conflict、inventory_version_conflict 、reserved_stock_conflict 、dictionary_type_inactive、dictionary_item_inactive 或 warehouse_inactive；版本冲突需刷新重新确认，并作为新操作使用新请求标识
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"github.com/yulindev/liteoms-api/internal/database"
 	"github.com/yulindev/liteoms-api/internal/testutil"
 	"io"
 	"log/slog"
@@ -16,7 +17,7 @@ func TestReadinessDatabase(t *testing.T) {
 	if _, err := db.Exec("CREATE TABLE schema_migrations(version BIGINT NOT NULL,dirty BOOLEAN NOT NULL)"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("INSERT INTO schema_migrations VALUES(6,FALSE)"); err != nil {
+	if _, err := db.Exec("INSERT INTO schema_migrations VALUES(?,FALSE)", database.ExpectedSchemaVersion); err != nil {
 		t.Fatal(err)
 	}
 	router := NewHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), db, false)

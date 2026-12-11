@@ -163,6 +163,7 @@ func TestOrderTransactions(t *testing.T) {
 	stock(t, db, 7, 2, 2)
 	cancel := actionInput("cancel-rest", 0, lineID, 2)
 	cancel.Reason = "取消剩余"
+	cancel.ReasonCode = "other"
 	if _, err = service.Fulfill(ctx, operator, first.Order.ID, "cancel", cancel); err == nil {
 		t.Fatal("旧页面版本未拒绝")
 	}
@@ -256,6 +257,7 @@ func TestOrderConcurrency(t *testing.T) {
 			input := actionInput(kind, 0, lineID, 9)
 			if kind == "cancel" {
 				input.Reason = "测试取消"
+				input.ReasonCode = "other"
 			}
 			_, err := service.Fulfill(ctx, actor(1, "admin"), id, kind, input)
 			results <- err
@@ -355,6 +357,7 @@ func TestReplayRequiresCurrentAccess(t *testing.T) {
 	}
 	input := actionInput("replay-scope-cancel", 0, itemID(t, db, created.Order), 1)
 	input.Reason = "演示取消"
+	input.ReasonCode = "other"
 	first, err := service.Fulfill(ctx, actor(1, "admin"), created.Order.ID, "cancel", input)
 	if err != nil {
 		t.Fatal(err)

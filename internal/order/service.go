@@ -33,7 +33,12 @@ func (s Service) transact(ctx context.Context, actor identity.Actor, requestID, 
 	if !actor.Valid() || actor.Type != "user" {
 		return out, apiutil.Invalid
 	}
-	hash := requestDigest("liteoms.order."+operation+".v1", actor.Key, target, input)
+	// 取消协议新增原因分类，使用独立 V2 摘要，不增加历史摘要回退。
+	schema := "liteoms.order." + operation + ".v1"
+	if operation == "cancel" {
+		schema = "liteoms.order.cancel.v2"
+	}
+	hash := requestDigest(schema, actor.Key, target, input)
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return out, err

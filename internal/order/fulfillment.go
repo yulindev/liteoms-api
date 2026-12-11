@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"github.com/yulindev/liteoms-api/internal/apiutil"
+	"github.com/yulindev/liteoms-api/internal/dictionary"
 	"github.com/yulindev/liteoms-api/internal/identity"
 	"github.com/yulindev/liteoms-api/internal/inventory"
 	"sort"
@@ -31,6 +32,15 @@ func (s Service) Fulfill(ctx context.Context, actor identity.Actor, id uint64, k
 // fulfillInTx 在订单锁后按库存和预留顺序校验数量，再生成单据和数量事实。
 func fulfillInTx(ctx context.Context, tx *sql.Tx, actor identity.Actor, id uint64, kind string, input FulfillmentInput) (MutationResult, error) {
 	var out MutationResult
+	// 请求占用后先锁字典类型、选项，再锁订单和库存，统一管理与业务锁序。
+	var reasonLabel string
+	var err error
+	if kind == "cancel" {
+		reasonLabel, err = dictionary.ResolveActiveInTx(ctx, tx, "order_cancel_reason", input.ReasonCode)
+		if err != nil {
+			return out, err
+		}
+	}
 	summary, err := readSummary(ctx, tx, id, true)
 	if err != nil {
 		return out, err
@@ -104,6 +114,11 @@ func fulfillInTx(ctx context.Context, tx *sql.Tx, actor identity.Actor, id uint6
 	if err != nil {
 		return out, err
 	}
+	if kind == "cancel" {
+		if _, err = tx.ExecContext(ctx, "UPDATE order_cancellations SET reason_code=?,reason_label_snapshot=? WHERE id=?", input.ReasonCode, reasonLabel, docID); err != nil {
+			return out, err
+		}
+	}
 	operation, event, column := "release", "cancelled", "released_quantity"
 	var shipment, cancellation any
 	if kind == "ship" {
@@ -147,6 +162,11 @@ func fulfillInTx(ctx context.Context, tx *sql.Tx, actor identity.Actor, id uint6
 	}
 	if err = orderEvent(ctx, tx, id, event, actor, input.RequestID, input.Reason, shipment, cancellation); err != nil {
 		return out, err
+	}
+	if kind == "cancel" {
+		if _, err = tx.ExecContext(ctx, "UPDATE order_events SET reason_code=?,reason_label_snapshot=? WHERE order_id=? AND request_id=?", input.ReasonCode, reasonLabel, id, input.RequestID); err != nil {
+			return out, err
+		}
 	}
 	out.Order, err = readSummary(ctx, tx, id, false)
 	if err != nil {

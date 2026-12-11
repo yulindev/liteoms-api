@@ -71,7 +71,7 @@ Remove-Item Env:LITEOMS_ADMIN_PASSWORD
 
 登录用户可以调用 `GET /inventory`（名称、SKU 编号筛选及分页）和 `GET /inventory/{inventoryId}/movements`（流水分页）。
 管理员使用 `POST /inventory/{inventoryId}/receipts` 补货，请求包含 `request_id`、正整数 `quantity` 和可选 `reason`；
-使用 `POST /inventory/{inventoryId}/adjustments` 盘点，请求包含 `request_id`、非负整数 `target_on_hand`、`version` 和必填 `reason`。
+使用 `POST /inventory/{inventoryId}/adjustments` 盘点，请求包含 `request_id`、非负整数 `target_on_hand`、`version` 、必填 `reason_code`（启用的库存调整原因）和 `reason`。
 数量单位为件。请求标识使用 1 至 128 位英文字母、数字、下划线或连字符。
 
 写操作将库存、流水和首次响应一并提交。相同标识及内容重放首次结果，同标识不同内容返回 409。
@@ -83,7 +83,7 @@ Remove-Item Env:LITEOMS_ADMIN_PASSWORD
 
 库存写服务在进入事务前统一校验请求标识、库存 ID、可信操作人、操作类型和输入数量；
 HTTP 层只负责正文格式及字段存在性等传输校验，内部调用方仍需完成认证和授权。
-幂等请求统一使用固定的 `liteoms.inventory.v1` 摘要协议；只要已存摘要与 V1 不匹配就返回冲突。
+幂等请求统一使用固定的 `liteoms.inventory.v2` 摘要协议；只要已存摘要与 V2 不匹配就返回冲突。
 未来变更内部命令类型时不得改写摘要协议；业务语义变化需另行设计版本演进。
 
 库存查询按三层阅读：`internal/inventory/handler.go` 解析 HTTP 参数及响应，
@@ -134,7 +134,7 @@ go run ./cmd/demo -reset
 go run ./cmd/check-consistency
 ```
 
-重建后迁移版本为 6，生成上海、杭州两仓、两个 SKU、四条库存、模拟店铺与映射及一张部分发货订单。DDL 不可整体回滚，失败保持 dirty，修复后可重新执行。空库仍使用前述 golang-migrate 连续执行 1～6 号迁移，然后初始化管理员；演示命令需要已存在启用管理员。
+重建后迁移版本为 7，生成上海、杭州两仓、两个 SKU、四条库存、模拟店铺与映射及一张部分发货订单。DDL 不可整体回滚，失败保持 dirty，修复后可重新执行。空库仍使用前述 golang-migrate 连续执行 1～7 号迁移，然后初始化管理员；演示命令需要已存在启用管理员。
 
 登录用户可查询仓库、SKU 和库存。管理员维护仓库与 SKU、补货、盘点和发货；操作员可创建、查询及取消自己的订单。支持按明细数量部分取消与分批发货，独立单据、收货快照与订单版本检查已经落地。
 
@@ -144,14 +144,20 @@ go run ./cmd/check-consistency
 
 管理员先配置渠道店铺及外部 SKU 映射，再在前端“导入与异常”上传 JSON；可下载虚构样例。默认后台工作器逐项创建渠道订单和库存预留。通过任务项详情查看错误、执行历史、外部事实与解析版本。补货后可原解析重试；改仓或改映射后先预览再重新解析。成功、处理中的任务不能直接改状态。
 
-配置 `LITEOMS_IMPORT_WORKERS=1`（0～4；0 禁用）。工作器依赖 MySQL 8 的 SKIP LOCKED，服务连接统一 UTC，会话时区由连接池设置。数据库结构要求迁移版本 6。事务、租约和恢复规则见 [渠道导入设计](docs/channels-design.md)，完整接口见 [渠道契约](docs/channels.yaml)。
+配置 `LITEOMS_IMPORT_WORKERS=1`（0～4；0 禁用）。工作器依赖 MySQL 8 的 SKIP LOCKED，服务连接统一 UTC，会话时区由连接池设置。数据库结构要求迁移版本 7。事务、租约和恢复规则见 [渠道导入设计](docs/channels-design.md)，完整接口见 [渠道契约](docs/channels.yaml)。
 
 测试设置 `LITEOMS_TEST_DSN` 后，订单、导入和工作器测试建立随机隔离库并清理；未设置会跳过真实数据库场景。前端使用 `npm test` 与 `npm run build`。本地重建命令会清空演示业务数据，保留账号和会话，运行前停止旧服务。
 
 ## 服务端健壮性与回归
 
-启动会检查迁移版本 6、dirty、必要结构及单号排序规则，不符合要求时退出；不会自动迁移。`/health` 检查进程存活，`/ready` 检查数据库就绪并受一秒总截止约束。每个响应的 `X-Request-ID` 可关联安全结构化日志，不同于业务幂等请求号。
+启动会检查迁移版本 7、dirty、必要结构及单号排序规则，不符合要求时退出；不会自动迁移。`/health` 检查进程存活，`/ready` 检查数据库就绪并受一秒总截止约束。每个响应的 `X-Request-ID` 可关联安全结构化日志，不同于业务幂等请求号。
 
 本轮统一了外部单号大小写规则，已标记版本 6 的旧演示库也应按受限演示命令重建。对账增加实际库存流水余额、连续性、出库来源和预留事件；任务详情使用同一个只读快照。
 
 设置 `LITEOMS_TEST_DSN` 后运行 `./scripts/test-integration.ps1`，会执行真实 MySQL 回归、静态检查和构建；缺少连接配置直接失败。详细规则见 [服务端健壮性与运行检查](docs/operational-hardening.md)。
+
+## 通用字典
+
+已实现字典类型、字典项管理及全量可用快照。设计与接口见 [字典设计指南](docs/dictionary-design.md) 和 [字典 OpenAPI](docs/dictionary.yaml)。管理员维护，登录用户读取；取消订单与盘点调整必须提交原因编码，并保存名称快照。
+
+本轮追加第7号迁移。干净的6号库执行一次迁移7即可，应用启动不自动迁移。已有旧履约基线仍按前文重建要求处理，无需为了新增字典重建干净的新基线库。

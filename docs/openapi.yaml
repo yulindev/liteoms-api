@@ -3,6 +3,20 @@ info:
   title: LiteOMS API
   version: 0.1.0
 paths:
+  /dictionary-types:
+    $ref: './dictionary.yaml#/paths/~1dictionary-types'
+  /dictionary-types/{id}:
+    $ref: './dictionary.yaml#/paths/~1dictionary-types~1{id}'
+  /dictionary-types/{id}/status:
+    $ref: './dictionary.yaml#/paths/~1dictionary-types~1{id}~1status'
+  /dictionary-types/{id}/items:
+    $ref: './dictionary.yaml#/paths/~1dictionary-types~1{id}~1items'
+  /dictionary-types/{id}/items/{itemId}:
+    $ref: './dictionary.yaml#/paths/~1dictionary-types~1{id}~1items~1{itemId}'
+  /dictionary-types/{id}/items/{itemId}/status:
+    $ref: './dictionary.yaml#/paths/~1dictionary-types~1{id}~1items~1{itemId}~1status'
+  /dictionaries/snapshot:
+    $ref: './dictionary.yaml#/paths/~1dictionaries~1snapshot'
   /ready:
     get:
       description: 数据库连接、迁移版本、dirty 状态和关键结构就绪；检查总超时一秒。工作器配置为零不会影响就绪。

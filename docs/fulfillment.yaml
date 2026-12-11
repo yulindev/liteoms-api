@@ -104,6 +104,13 @@
           "minimum": 1
           "maximum": 9007199254740991
           "nullable": true
+        "reason_code":
+          "type": "string"
+          "maxLength": 64
+          "description": "取消必填启用的order_cancel_reason选项；发货为空"
+        "reason_label_snapshot":
+          "type": "string"
+          "description": "响应专用，操作时名称快照；历史为空"
         "reason":
           "type": "string"
           "maxLength": 1000
@@ -639,6 +646,10 @@
             "additionalProperties": false
           "minItems": 1
           "maxItems": 50
+        "reason_code":
+          "type": "string"
+          "maxLength": 64
+          "description": "取消必填启用的order_cancel_reason选项；发货为空"
         "reason":
           "type": "string"
           "maxLength": 1000
@@ -652,7 +663,7 @@
           "type": "string"
           "maxLength": 1000
       "additionalProperties": false
-      "description": "同一订单明细不可重复；取消必填非空 reason，承运商/运单/备注须为空；发货 reason 须为空，承运商/运单可选。全量剩余也是明确明细及数量。版本 0 合法但不可省略。"
+      "description": "同一订单明细不可重复；取消必填启用的 reason_code 和非空 reason，承运商/运单/备注须为空；发货 reason_code 和 reason 须为空，承运商/运单可选。全量剩余也是明确明细及数量。版本 0 合法但不可省略。"
     "DocumentLine":
       "type": "object"
       "required":
@@ -715,6 +726,13 @@
           "type": "integer"
           "minimum": 1
           "maximum": 9007199254740991
+        "reason_code":
+          "type": "string"
+          "maxLength": 64
+          "description": "取消必填启用的order_cancel_reason选项；发货为空"
+        "reason_label_snapshot":
+          "type": "string"
+          "description": "响应专用，操作时名称快照；历史为空"
         "reason":
           "type": "string"
           "maxLength": 1000
@@ -779,6 +797,13 @@
               "type": "integer"
               "minimum": 1
               "maximum": 9007199254740991
+            "reason_code":
+              "type": "string"
+              "maxLength": 64
+              "description": "取消原因编码；发货为空"
+            "reason_label_snapshot":
+              "type": "string"
+              "description": "操作时名称快照；历史为空"
             "reason":
               "type": "string"
               "maxLength": 1000

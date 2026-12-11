@@ -55,7 +55,7 @@ func inventoryDB(t *testing.T) *sql.DB {
 	}
 	t.Cleanup(func() { db.Close() })
 	db.SetMaxOpenConns(16)
-	for _, file := range []string{"000002_users_sessions.up.sql", "000003_products.up.sql", "000004_inventory.up.sql"} {
+	for _, file := range []string{"000002_users_sessions.up.sql", "000003_products.up.sql", "000004_inventory.up.sql", "000005_orders.up.sql", "000006_channels.up.sql", "000007_dictionaries.up.sql"} {
 		data, err := os.ReadFile("../../migrations/" + file)
 		if err != nil {
 			t.Fatal(err)
@@ -121,7 +121,7 @@ func TestInventoryTransactions(t *testing.T) {
 	if _, err = execute(ctx, db, conflict); !errors.Is(err, errConflict) {
 		t.Fatalf("应报告幂等冲突: %v", err)
 	}
-	adjust := command{RequestID: "adjust", InventoryID: 1, OperatorID: 1, Kind: "adjustment", Quantity: 3, Version: 1, Reason: "盘点"}
+	adjust := command{RequestID: "adjust", InventoryID: 1, OperatorID: 1, Kind: "adjustment", ReasonCode: "other", Quantity: 3, Version: 1, Reason: "盘点"}
 	adjusted, err := execute(ctx, db, adjust)
 	if err != nil {
 		t.Fatal(err)
@@ -196,11 +196,11 @@ func TestInventoryTransactions(t *testing.T) {
 	read(17, 12, 12, 13)
 }
 
-// TestRequestDigestV1Replay 验证 V1 摘要持久化、重放及冲突不会重复写入。
-func TestRequestDigestV1Replay(t *testing.T) {
+// TestRequestDigestV2Replay 验证 V2 摘要持久化、重放及冲突不会重复写入。
+func TestRequestDigestV2Replay(t *testing.T) {
 	db := inventoryDB(t) // db 是本测试专用数据库。
 	ctx := context.Background()
-	cmd := command{RequestID: "v1-receipt", InventoryID: 1, OperatorID: 1, Kind: "receipt", Quantity: 5} // cmd 为 V1 补货。
+	cmd := command{RequestID: "v2-receipt", InventoryID: 1, OperatorID: 1, Kind: "receipt", Quantity: 5} // cmd 为 V2 补货。
 	first, err := execute(ctx, db, cmd)
 	if err != nil {
 		t.Fatal(err)
@@ -209,19 +209,19 @@ func TestRequestDigestV1Replay(t *testing.T) {
 	if err := db.QueryRow("SELECT request_hash FROM inventory_requests WHERE request_id=?", cmd.RequestID).Scan(&stored); err != nil {
 		t.Fatal(err)
 	}
-	digest := requestDigestV1(cmd)
+	digest := requestDigestV2(cmd)
 	if !bytes.Equal(stored, digest[:]) {
-		t.Fatal("新记录未使用 V1")
+		t.Fatal("新记录未使用 V2")
 	}
 	replay, err := execute(ctx, db, cmd)
 	if err != nil || replay != first {
-		t.Fatalf("V1 重放=%+v 错误=%v", replay, err)
+		t.Fatalf("V2 重放=%+v 错误=%v", replay, err)
 	}
 	cmd.Quantity++
 	if _, err := execute(ctx, db, cmd); !errors.Is(err, errConflict) {
-		t.Fatalf("V1 内容冲突未拒绝: %v", err)
+		t.Fatalf("V2 内容冲突未拒绝: %v", err)
 	}
-	// 已存摘要只要不等于 V1 就必须拒绝，不尝试其他摘要协议。
+	// 已存摘要只要不等于 V2 就必须拒绝，不尝试其他摘要协议。
 	cmd.Quantity--
 	unmatched := make([]byte, 32) // unmatched 模拟不支持或损坏的摘要。
 	if _, err := db.Exec("UPDATE inventory_requests SET request_hash=? WHERE request_id=?", unmatched, cmd.RequestID); err != nil {

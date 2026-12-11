@@ -87,7 +87,7 @@ func readRequest(ctx context.Context, db *sql.DB, id string) ([]byte, sql.NullIn
 // 这里只追加流水，不能在此独立提交，否则无法与库存更新保持原子性。
 func insertMovement(ctx context.Context, tx *sql.Tx, cmd command, before, after int64) (int64, error) {
 	// entry 是本次 INSERT 的 sql.Result，保存执行结果元信息，不是库存流水对象本身。
-	entry, err := tx.ExecContext(ctx, "INSERT INTO inventory_movements (inventory_id,type,quantity_change,before_on_hand,after_on_hand,operator_id,reason) VALUES (?,?,?,?,?,?,?)", cmd.InventoryID, cmd.Kind, after-before, before, after, cmd.OperatorID, cmd.Reason)
+	entry, err := tx.ExecContext(ctx, "INSERT INTO inventory_movements (inventory_id,type,quantity_change,before_on_hand,after_on_hand,operator_id,reason,reason_code,reason_label_snapshot) VALUES (?,?,?,?,?,?,?,?,?)", cmd.InventoryID, cmd.Kind, after-before, before, after, cmd.OperatorID, cmd.Reason, cmd.ReasonCode, cmd.ReasonLabelSnapshot)
 	if err != nil {
 		return 0, err
 	}

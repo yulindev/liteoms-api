@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"github.com/yulindev/liteoms-api/internal/dictionary"
 	"github.com/yulindev/liteoms-api/internal/warehouse"
 	"math"
 
@@ -14,13 +15,15 @@ import (
 
 // command 是一次操作的身份、请求标识和库存变动内容。
 type command struct {
-	RequestID   string // RequestID 是一次操作的唯一标识，超时重试必须复用。
-	InventoryID uint64 // InventoryID 指向具体仓库库存，不是 SKU 或商品 ID。
-	OperatorID  uint64 // OperatorID 来自可信登录身份，不能直接采用客户端传入值。
-	Kind        string // Kind 为 receipt（补货）或 adjustment（盘点调整）。
-	Quantity    int64  // Quantity 在补货中为增加件数，在盘点中为目标实际件数。
-	Version     uint64 // Version 为盘点页面读取的版本；补货不校验旧页面版本，固定传 0。
-	Reason      string // Reason 为原始操作原因；盘点必填，补货可空。
+	RequestID           string // RequestID 是一次操作的唯一标识，超时重试必须复用。
+	InventoryID         uint64 // InventoryID 指向具体仓库库存，不是 SKU 或商品 ID。
+	OperatorID          uint64 // OperatorID 来自可信登录身份，不能直接采用客户端传入值。
+	Kind                string // Kind 为 receipt（补货）或 adjustment（盘点调整）。
+	Quantity            int64  // Quantity 在补货中为增加件数，在盘点中为目标实际件数。
+	Version             uint64 // Version 为盘点页面读取的版本；补货不校验旧页面版本，固定传 0。
+	ReasonCode          string // 原因分类编码参与 V2 摘要。
+	ReasonLabelSnapshot string // 服务端解析的显示快照，不参与摘要。
+	Reason              string // Reason 为原始操作原因；盘点必填，补货可空。
 }
 
 // result 是操作结果，保存后用于相同请求的重放。
@@ -48,7 +51,7 @@ func execute(ctx context.Context, db *sql.DB, cmd command) (result, error) {
 	if err := stockExists(ctx, db, cmd.InventoryID); err != nil {
 		return out, err
 	}
-	hash := requestDigestV1(cmd) // hash 使用固定 V1 协议，新字段不自动参与摘要。
+	hash := requestDigestV2(cmd) // hash 使用固定 V2 协议，新字段不自动参与摘要。
 	// 第二步：开启一个事务；后续写操作必须全部使用 tx，不能混入 db 写入。
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -74,7 +77,7 @@ func execute(ctx context.Context, db *sql.DB, cmd command) (result, error) {
 			return out, err
 		}
 		if !bytes.Equal(priorHash, hash[:]) {
-			// 只接受固定 V1 协议；相同请求标识对应不同内容时返回冲突。
+			// 只接受固定 V2 协议；相同请求标识对应不同内容时返回冲突。
 			return out, errConflict
 		}
 		if !status.Valid || status.Int64 != 200 || len(body) == 0 {
@@ -93,6 +96,12 @@ func execute(ctx context.Context, db *sql.DB, cmd command) (result, error) {
 			return out, err
 		}
 		if err = warehouse.LockActive(ctx, tx, warehouseID); err != nil {
+			return out, err
+		}
+	}
+	if cmd.Kind == "adjustment" {
+		cmd.ReasonLabelSnapshot, err = dictionary.ResolveActiveInTx(ctx, tx, "inventory_adjustment_reason", cmd.ReasonCode)
+		if err != nil {
 			return out, err
 		}
 	}

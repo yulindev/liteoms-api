@@ -65,12 +65,12 @@ func TestInventoryHTTP(t *testing.T) {
 		check("POST", path, bad, "http-admin", 400, "invalid_request")
 	}
 	check("POST", "/inventory/999/receipts", body, "http-admin", 404, "inventory_not_found")
-	adjust := `{"request_id":"http-adjust","target_on_hand":3,"version":1,"reason":"盘点"}`
+	adjust := `{"request_id":"http-adjust","reason_code":"other","target_on_hand":3,"version":1,"reason":"盘点"}`
 	check("POST", "/inventory/1/adjustments", adjust, "http-admin", 200, "")
 	check("POST", "/inventory/1/adjustments", adjust, "http-admin", 200, "")
-	check("POST", "/inventory/1/adjustments", `{"request_id":"stale-http","target_on_hand":2,"version":1,"reason":"盘点"}`, "http-admin", 409, "inventory_version_conflict")
-	check("POST", "/inventory/1/adjustments", `{"request_id":"missing-version","target_on_hand":2,"reason":"盘点"}`, "http-admin", 400, "invalid_request")
-	check("POST", "/inventory/1/adjustments", `{"request_id":"noop-http","target_on_hand":3,"version":2,"reason":"盘点"}`, "http-admin", 200, "")
+	check("POST", "/inventory/1/adjustments", `{"request_id":"stale-http","reason_code":"other","target_on_hand":2,"version":1,"reason":"盘点"}`, "http-admin", 409, "inventory_version_conflict")
+	check("POST", "/inventory/1/adjustments", `{"request_id":"missing-version","reason_code":"other","target_on_hand":2,"reason":"盘点"}`, "http-admin", 400, "invalid_request")
+	check("POST", "/inventory/1/adjustments", `{"request_id":"noop-http","reason_code":"other","target_on_hand":3,"version":2,"reason":"盘点"}`, "http-admin", 200, "")
 	check("GET", "/inventory?sku_code=S1", "", "http-operator", 200, "")
 	movements := check("GET", "/inventory/1/movements", "", "http-operator", 200, "")
 	var list struct {
@@ -83,7 +83,7 @@ func TestInventoryHTTP(t *testing.T) {
 	if _, err := db.Exec("UPDATE inventory SET reserved=2 WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
-	check("POST", "/inventory/1/adjustments", `{"request_id":"reserved-http","target_on_hand":1,"version":2,"reason":"盘点"}`, "http-admin", 409, "reserved_stock_conflict")
+	check("POST", "/inventory/1/adjustments", `{"request_id":"reserved-http","reason_code":"other","target_on_hand":1,"version":2,"reason":"盘点"}`, "http-admin", 409, "reserved_stock_conflict")
 	// 服务异常不得泄漏内部 SQL 或数据库报错。
 	if _, err := db.Exec("CREATE TRIGGER http_reject BEFORE INSERT ON inventory_movements FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='secret-internal'"); err != nil {
 		t.Fatal(err)

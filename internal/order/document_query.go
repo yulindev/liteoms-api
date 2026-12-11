@@ -20,11 +20,11 @@ func documentTable(kind string) (string, string, string) {
 func readDocument(ctx context.Context, q queryer, id uint64, kind string) (Document, error) {
 	out := Document{Kind: kind, Items: make([]DocumentLine, 0)}
 	var at time.Time
-	header := "SELECT id,cancellation_no,order_id,operator_id,reason,'','','',created_at FROM order_cancellations WHERE id=?"
+	header := "SELECT id,cancellation_no,order_id,operator_id,reason,reason_code,reason_label_snapshot,'','','',created_at FROM order_cancellations WHERE id=?"
 	if kind == "ship" {
-		header = "SELECT id,shipment_no,order_id,operator_id,'',carrier_name,tracking_no,remark,created_at FROM shipments WHERE id=?"
+		header = "SELECT id,shipment_no,order_id,operator_id,'','','',carrier_name,tracking_no,remark,created_at FROM shipments WHERE id=?"
 	}
-	err := q.QueryRowContext(ctx, header, id).Scan(&out.ID, &out.Number, &out.OrderID, &out.OperatorID, &out.Reason, &out.CarrierName, &out.TrackingNo, &out.Remark, &at)
+	err := q.QueryRowContext(ctx, header, id).Scan(&out.ID, &out.Number, &out.OrderID, &out.OperatorID, &out.Reason, &out.ReasonCode, &out.ReasonLabelSnapshot, &out.CarrierName, &out.TrackingNo, &out.Remark, &at)
 	if err != nil {
 		return out, err
 	}
@@ -88,7 +88,7 @@ func readEvents(ctx context.Context, q queryer, id uint64, page, size int) ([]Ev
 	if err := q.QueryRowContext(ctx, "SELECT COUNT(*) FROM order_events WHERE order_id=?", id).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := q.QueryContext(ctx, "SELECT id,type,actor_type,actor_key,operator_id,reason,request_id,shipment_id,cancellation_id,created_at FROM order_events WHERE order_id=? ORDER BY id DESC LIMIT ? OFFSET ?", id, size, (page-1)*size)
+	rows, err := q.QueryContext(ctx, "SELECT id,type,actor_type,actor_key,operator_id,reason,reason_code,reason_label_snapshot,request_id,shipment_id,cancellation_id,created_at FROM order_events WHERE order_id=? ORDER BY id DESC LIMIT ? OFFSET ?", id, size, (page-1)*size)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -98,7 +98,7 @@ func readEvents(ctx context.Context, q queryer, id uint64, page, size int) ([]Ev
 		var item Event
 		var operator, shipment, cancellation sql.NullInt64
 		var at time.Time
-		if err = rows.Scan(&item.ID, &item.Type, &item.ActorType, &item.ActorKey, &operator, &item.Reason, &item.RequestID, &shipment, &cancellation, &at); err != nil {
+		if err = rows.Scan(&item.ID, &item.Type, &item.ActorType, &item.ActorKey, &operator, &item.Reason, &item.ReasonCode, &item.ReasonLabelSnapshot, &item.RequestID, &shipment, &cancellation, &at); err != nil {
 			return nil, 0, err
 		}
 		item.OperatorID = nullID(operator)
