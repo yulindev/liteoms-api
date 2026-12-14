@@ -38,7 +38,9 @@ liteoms-api/
 ├── internal/                   # 项目内部代码
 │   ├── config/                 # 配置读取与校验
 │   ├── server/                 # HTTP 服务、路由和中间件
-│   ├── user/                   # 用户、登录与权限
+│   ├── auth/                   # 登录、会话与请求鉴权
+│   ├── access/                 # 用户、角色、菜单及授权规则与持久化
+│   ├── accesshttp/             # 授权管理 HTTP 接口适配，不直接执行 SQL
 │   ├── product/                # 商品管理
 │   ├── order/                  # 订单、状态流转和操作记录
 │   └── database/               # 数据库连接及公共事务支持

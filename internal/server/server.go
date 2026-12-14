@@ -6,7 +6,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/yulindev/liteoms-api/internal/accessadmin"
+	"github.com/yulindev/liteoms-api/internal/accesshttp"
 	"github.com/yulindev/liteoms-api/internal/auth"
 	"github.com/yulindev/liteoms-api/internal/channel"
 	"github.com/yulindev/liteoms-api/internal/dictionary"
@@ -14,7 +14,6 @@ import (
 	"github.com/yulindev/liteoms-api/internal/inventory"
 	"github.com/yulindev/liteoms-api/internal/order"
 	"github.com/yulindev/liteoms-api/internal/product"
-	"github.com/yulindev/liteoms-api/internal/user"
 	"github.com/yulindev/liteoms-api/internal/warehouse"
 )
 
@@ -35,8 +34,7 @@ func NewHandler(logger *slog.Logger, db *sql.DB, secureCookie bool, menuDepth ..
 		if len(menuDepth) > 0 && menuDepth[0] >= 2 && menuDepth[0] <= 32 {
 			depth = menuDepth[0]
 		}
-		(accessadmin.Handler{DB: db, MaxDepth: depth}).Register(router, authentication)
-		(user.Handler{DB: db}).Register(router, authentication)
+		(accesshttp.Handler{DB: db, MaxDepth: depth}).Register(router, authentication)
 		(product.Handler{DB: db}).Register(router, authentication)
 		(dictionary.Handler{DB: db}).Register(router, authentication)
 		(inventory.Handler{DB: db}).Register(router, authentication)

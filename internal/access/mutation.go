@@ -11,7 +11,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// Service 管理授权结构写入，MaxDepth 为可配置菜单深度，零值采用八层。
+// Service 编排授权管理查询及结构写入；MaxDepth 为菜单深度限制，零值采用八层。
 type Service struct {
 	DB       *sql.DB
 	MaxDepth int

@@ -1,5 +1,5 @@
-// Package accessadmin 适配菜单、角色和用户管理的 HTTP 协议，事务规则由 access 服务维护。
-package accessadmin
+// Package accesshttp 适配菜单、角色和用户管理的 HTTP 协议，事务规则由 access 服务维护。
+package accesshttp
 
 import (
 	"database/sql"
@@ -30,8 +30,9 @@ func reply(c *gin.Context, out any, err error) {
 	c.JSON(200, out)
 }
 
-// Register 注册角色和菜单集合，用户接口独立挂载以维持模块入口。
+// Register 统一注册菜单、角色和用户管理接口，认证与业务授权仍按具体能力检查。
 func (h Handler) Register(r *gin.Engine, a auth.Handler) {
+	h.registerUsers(r, a)
 	r.GET("/permissions/tree", a.Authenticate(), auth.Require("role:read", "menu:read"), func(c *gin.Context) {
 		menus, err := access.LoadMenus(c.Request.Context(), h.DB)
 		if err != nil {
@@ -59,8 +60,8 @@ func (h Handler) Register(r *gin.Engine, a auth.Handler) {
 	roles.PUT("/:id/permissions", auth.Require("role:write"), h.write("permissions"))
 }
 
-// RegisterUsers 完整替换旧单角色用户接口。
-func (h Handler) RegisterUsers(r *gin.Engine, a auth.Handler) {
+// registerUsers 注册用户资料、角色分配和账号状态管理接口。
+func (h Handler) registerUsers(r *gin.Engine, a auth.Handler) {
 	g := r.Group("/users", a.Authenticate())
 	g.GET("", auth.Require("user:read"), h.users)
 	g.GET("/:id", auth.Require("user:read"), h.user)
