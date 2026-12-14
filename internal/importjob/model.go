@@ -100,8 +100,8 @@ func Classify(err error, stage string) Failure {
 }
 
 // admin 保护内部应用入口，防止仅靠前端和路由赋予导入权限。
-func admin(actor identity.Actor) error {
-	if !actor.Valid() || actor.Type != "user" || actor.Role != "admin" {
+func authorize(actor identity.Actor, permission string) error {
+	if !actor.Can(permission) {
 		return &apiutil.Error{Status: 403, Code: "forbidden", Message: "仅管理员可以处理渠道订单"}
 	}
 	return nil

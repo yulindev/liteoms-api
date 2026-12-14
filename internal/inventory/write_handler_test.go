@@ -15,8 +15,18 @@ import (
 // TestInventoryHTTP 使用真实会话和数据库验证写接口及查询响应。
 func TestInventoryHTTP(t *testing.T) {
 	db := inventoryDB(t)
-	if _, err := db.Exec("INSERT INTO users (id,username,password_hash,role,status) VALUES (2,'operator','test-only','operator','active')"); err != nil {
+	if _, err := db.Exec("INSERT INTO users (id,username,password_hash,status) VALUES (2,'operator','test-only','active')"); err != nil {
 		t.Fatal(err)
+	}
+	// 显式授予只读能力，继续验证可查询但不可补货、盘点的边界。
+	for _, statement := range []string{
+		"INSERT INTO roles(id,code,name) VALUES(3,'inventory-viewer','库存只读')",
+		"INSERT INTO role_permissions(role_id,permission_code) VALUES(3,'inventory:read')",
+		"INSERT INTO user_roles(user_id,role_id) VALUES(2,3)",
+	} {
+		if _, err := db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for i, token := range []string{"http-admin", "http-operator"} {
 		hash := sha256.Sum256([]byte(token))

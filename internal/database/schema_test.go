@@ -48,11 +48,13 @@ func TestSchemaGate(t *testing.T) {
 	if err := database.CheckSchema(ctx, db); err == nil {
 		t.Fatal("空迁移状态未拒绝")
 	}
+	// current 是程序要求的版本，旧版、超前和 dirty 场景随基线同步验证。
+	current := database.ExpectedSchemaVersion
 	for _, entry := range []struct {
 		version int
 		dirty   bool
 		valid   bool
-	}{{6, false, false}, {8, false, false}, {7, true, false}, {7, false, true}} {
+	}{{current - 1, false, false}, {current + 1, false, false}, {current, true, false}, {current, false, true}} {
 		if _, err := db.Exec("DELETE FROM schema_migrations"); err != nil {
 			t.Fatal(err)
 		}

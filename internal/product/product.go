@@ -19,16 +19,16 @@ type Handler struct{ DB *sql.DB }
 // Register 注册登录用户查询和管理员写入接口。
 func (h Handler) Register(r *gin.Engine, a auth.Handler) {
 	g := r.Group("/products", a.Authenticate())
-	g.GET("", h.list)
-	r.GET("/skus", a.Authenticate(), h.listSKUs)
-	g.GET("/:id/skus", h.listSKUs)
-	g.POST("/:id/skus", auth.RequireRole("admin"), h.saveSKU)
-	g.PUT("/:id/skus/:skuId", auth.RequireRole("admin"), h.saveSKU)
-	g.GET("/:id", h.detail)
-	g.POST("", auth.RequireRole("admin"), h.create)
-	g.PUT("/:id", auth.RequireRole("admin"), h.update)
-	g.PATCH("/:id", auth.RequireRole("admin"), h.update)
-	g.PUT("/:id/status", auth.RequireRole("admin"), h.status)
+	g.GET("", auth.Require("product:read"), h.list)
+	r.GET("/skus", a.Authenticate(), auth.Require("sku:read"), h.listSKUs)
+	r.GET("/lookups/skus", a.Authenticate(), auth.Require("sku:read", "order:create", "inventory:admit", "channel:mapping-write"), h.listSKUs)
+	g.GET("/:id/skus", auth.Require("sku:read", "product:read"), h.listSKUs)
+	g.POST("/:id/skus", auth.Require("sku:write"), h.saveSKU)
+	g.PUT("/:id/skus/:skuId", auth.Require("sku:write"), h.saveSKU)
+	g.GET("/:id", auth.Require("product:read"), h.detail)
+	g.POST("", auth.Require("product:create"), h.create)
+	g.PUT("/:id", auth.Require("product:update"), h.update)
+	g.PUT("/:id/status", auth.Require("product:status"), h.status)
 }
 
 // input 是创建商品与默认 SKU 的输入；价格单位为分。

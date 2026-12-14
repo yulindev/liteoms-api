@@ -13,8 +13,8 @@ import (
 
 // authorizeFulfillment 在读取幂等响应前校验当前角色范围；普通读取不改变共同写事务的锁顺序。
 // 订单来源和创建人不可变，事务内仍会在订单锁之后再次检查权限。
-func authorizeFulfillment(ctx context.Context, q queryer, actor identity.Actor, id uint64) error {
-	if actor.Role == "admin" {
+func authorizeFulfillment(ctx context.Context, q queryer, actor identity.Actor, id uint64, permission string) error {
+	if actor.Can(permission) && (actor.Grants.All(permission) || permission == "order:ship") {
 		return nil
 	}
 	var scope Summary
@@ -26,7 +26,7 @@ func authorizeFulfillment(ctx context.Context, q queryer, actor identity.Actor, 
 		value := uint64(owner.Int64)
 		scope.CreatedBy = &value
 	}
-	return access(actor, scope)
+	return access(actor, scope, permission)
 }
 
 // queryer 允许只读 SQL 接收事务或连接池；写方法只接收 *sql.Tx。

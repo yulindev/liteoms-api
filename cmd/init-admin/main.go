@@ -43,7 +43,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("生成密码哈希失败")
 	}
-	_, err = db.ExecContext(context.Background(), "INSERT INTO users (username, password_hash, role, status) VALUES (?, ?, 'admin', 'active')", username, string(hash))
+	_, err = db.ExecContext(context.Background(), "INSERT INTO users (username,display_name,password_hash,is_super_admin,status) VALUES (?,?,?,TRUE,'active')", username, username, string(hash))
 	if err != nil {
 		// mysqlErr 用于识别账号或管理员唯一约束冲突。
 		if mysqlErr, ok := err.(*mysql.MySQLError); ok && mysqlErr.Number == 1062 {

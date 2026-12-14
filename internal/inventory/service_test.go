@@ -55,7 +55,7 @@ func inventoryDB(t *testing.T) *sql.DB {
 	}
 	t.Cleanup(func() { db.Close() })
 	db.SetMaxOpenConns(16)
-	for _, file := range []string{"000002_users_sessions.up.sql", "000003_products.up.sql", "000004_inventory.up.sql", "000005_orders.up.sql", "000006_channels.up.sql", "000007_dictionaries.up.sql"} {
+	for _, file := range []string{"000002_identity_access.up.sql", "000003_products.up.sql", "000004_inventory.up.sql", "000005_orders.up.sql", "000006_channels.up.sql", "000007_dictionaries.up.sql"} {
 		data, err := os.ReadFile("../../migrations/" + file)
 		if err != nil {
 			t.Fatal(err)
@@ -69,7 +69,7 @@ func inventoryDB(t *testing.T) *sql.DB {
 		}
 	}
 	for _, statement := range []string{
-		"INSERT INTO users (id,username,password_hash,role,status) VALUES (1,'admin','test-only','admin','active')",
+		"INSERT INTO users (id,username,password_hash,is_super_admin,status) VALUES (1,'admin','test-only',TRUE,'active')",
 		"INSERT INTO products (id,product_code,name) VALUES (1,'P1','测试')",
 		"INSERT INTO product_skus (id,product_id,sku_code,name,price) VALUES (1,1,'S1','默认',100)",
 		"INSERT INTO warehouses (id,code,name) VALUES (1,'W1','测试仓')",

@@ -65,9 +65,15 @@ func TestProductLifecycle(t *testing.T) {
 		}
 	}
 	for _, statement := range []string{
-		"CREATE TABLE users (id BIGINT UNSIGNED PRIMARY KEY,username VARCHAR(64),role VARCHAR(20),status VARCHAR(20))",
+		"CREATE TABLE users (id BIGINT UNSIGNED PRIMARY KEY,username VARCHAR(64),status VARCHAR(20), display_name VARCHAR(100) NOT NULL DEFAULT '', is_super_admin BOOLEAN NOT NULL DEFAULT FALSE)",
+		"CREATE TABLE roles(id BIGINT UNSIGNED PRIMARY KEY,code VARCHAR(64),name VARCHAR(100),status VARCHAR(20))",
+		"CREATE TABLE user_roles(user_id BIGINT UNSIGNED,role_id BIGINT UNSIGNED)",
+		"CREATE TABLE role_permissions(role_id BIGINT UNSIGNED,permission_code VARCHAR(64),data_scope VARCHAR(10))",
+		"INSERT INTO roles VALUES(1,'viewer','查看商品','active')",
+		"INSERT INTO user_roles VALUES(2,1)",
+		"INSERT INTO role_permissions VALUES(1,'product:read',''),(1,'sku:read','')",
 		"CREATE TABLE sessions (token_hash BINARY(32) PRIMARY KEY,user_id BIGINT UNSIGNED,expires_at DATETIME)",
-		"INSERT INTO users VALUES (1,'admin','admin','active'),(2,'operator','operator','active')",
+		"INSERT INTO users(id,username,status,display_name,is_super_admin) VALUES(1,'admin','active','管理员',TRUE),(2,'operator','active','业务员',FALSE)",
 	} {
 		if _, err = testDB.Exec(statement); err != nil {
 			t.Fatal(err)
@@ -134,10 +140,10 @@ func TestProductLifecycle(t *testing.T) {
 	id := list.Items[0].ID
 	path := fmt.Sprintf("/products/%d", id)
 	check(request("GET", path, "", "test-operator"), 200)
-	check(request("PATCH", path, `{"product_code":"P001","name":"新名称","sku_code":"S001","price":5678}`, "test-admin"), 200)
+	check(request("PUT", path, `{"product_code":"P001","name":"新名称","sku_code":"S001","price":5678}`, "test-admin"), 200)
 	check(request("PUT", path, `{"product_code":"P001","name":"新名称","sku_code":"S001","price":5678}`, "test-operator"), 403)
 	check(request("PUT", path, `{"product_code":"P001","name":"新名称","sku_code":"S001","price":5678}`, "test-admin"), 200)
-	check(request("PATCH", path, `{"product_code":"P003","name":"新名称","sku_code":"S001","price":5678}`, "test-admin"), 400)
+	check(request("PUT", path, `{"product_code":"P003","name":"新名称","sku_code":"S001","price":5678}`, "test-admin"), 400)
 	check(request("PUT", path+"/status", `{"status":"active"}`, "test-admin"), 200)
 	check(request("PUT", path+"/status", `{"status":"active"}`, "test-admin"), 200)
 	response = request("GET", path, "", "test-operator")

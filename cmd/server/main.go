@@ -53,7 +53,7 @@ func run(logger *slog.Logger) error {
 	// httpServer 管理监听和优雅关闭。
 	httpServer := &http.Server{
 		Addr:              cfg.Address,
-		Handler:           server.NewHandler(logger, db, cfg.SecureCookie),
+		Handler:           server.NewHandler(logger, db, cfg.SecureCookie, cfg.MenuMaxDepth),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	// listener 在报告启动成功前建立监听，确保端口可用。

@@ -11,8 +11,9 @@ const ExpectedSchemaVersion = 7
 
 // requiredColumns 描述启动依赖的关键结构，不校验业务数据，不执行修复或迁移。
 var requiredColumns = map[string][]string{
+	"roles": {"id", "code", "version"}, "permissions": {"code"}, "role_permissions": {"role_id", "permission_code", "data_scope"}, "user_roles": {"user_id", "role_id"}, "menus": {"id", "parent_id", "route_id", "version"}, "access_state": {"authorization_revision", "navigation_revision"}, "access_requests": {"request_hash", "response_body", "secret_hash"}, "access_audit_logs": {"operator_id", "after_body"},
 	"dictionary_types": {"id", "code", "version"}, "dictionary_items": {"id", "type_id", "version"}, "dictionary_state": {"dataset_id", "revision"}, "dictionary_requests": {"request_hash", "response_body"}, "dictionary_audit_logs": {"operator_id", "after_body"},
-	"users":                      {"id", "role", "status"},
+	"users":                      {"id", "display_name", "is_super_admin", "version", "status"},
 	"sessions":                   {"token_hash"},
 	"products":                   {"id"},
 	"product_skus":               {"id"},

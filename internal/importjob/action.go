@@ -12,7 +12,7 @@ import (
 // Action 只能人工执行 retry/reparse；每次开启明确的新轮次，不覆盖旧尝试历史。
 func (s Service) Action(ctx context.Context, actor identity.Actor, id uint64, kind string, input ActionInput) (ActionResult, error) {
 	var out ActionResult
-	if err := admin(actor); err != nil {
+	if err := authorize(actor, "import:"+kind); err != nil {
 		return out, err
 	}
 	if id == 0 || id > 9007199254740991 || !apiutil.Text(input.Reason, 1000, true) || (kind != "retry" && kind != "reparse") {

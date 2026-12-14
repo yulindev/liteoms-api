@@ -16,18 +16,18 @@ type Handler struct{ DB *sql.DB }
 
 // Register 注册任务、异常列表、审计和有幂等保护的人工恢复操作。
 func (h Handler) Register(r *gin.Engine, a auth.Handler) {
-	jobs := r.Group("/import-jobs", a.Authenticate(), auth.RequireRole("admin"))
-	jobs.GET("", h.jobs)
-	jobs.POST("", h.submit)
-	jobs.GET("/sample", h.sample)
-	jobs.GET("/:id", h.job)
-	items := r.Group("/import-job-items", a.Authenticate(), auth.RequireRole("admin"))
-	items.GET("", h.items)
-	items.GET("/:id", h.item)
-	items.GET("/:id/attempts", h.attempts)
-	items.GET("/:id/actions", h.actions)
-	items.POST("/:id/retries", h.action("retry"))
-	items.POST("/:id/resolutions", h.action("reparse"))
+	jobs := r.Group("/import-jobs", a.Authenticate())
+	jobs.GET("", auth.Require("import:read"), h.jobs)
+	jobs.POST("", auth.Require("import:submit"), h.submit)
+	jobs.GET("/sample", auth.Require("import:read"), h.sample)
+	jobs.GET("/:id", auth.Require("import:read"), h.job)
+	items := r.Group("/import-job-items", a.Authenticate())
+	items.GET("", auth.Require("import:read"), h.items)
+	items.GET("/:id", auth.Require("import:read"), h.item)
+	items.GET("/:id/attempts", auth.Require("import:read"), h.attempts)
+	items.GET("/:id/actions", auth.Require("import:read"), h.actions)
+	items.POST("/:id/retries", auth.Require("import:retry"), h.action("retry"))
+	items.POST("/:id/resolutions", auth.Require("import:reparse"), h.action("reparse"))
 }
 
 // reply 统一安全响应。

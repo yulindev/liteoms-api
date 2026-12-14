@@ -15,7 +15,11 @@ func (s Service) Fulfill(ctx context.Context, actor identity.Actor, id uint64, k
 	if !actor.Valid() || actor.Type != "user" || id == 0 || id > 9007199254740991 {
 		return MutationResult{}, apiutil.Invalid
 	}
-	if kind == "ship" && actor.Role != "admin" {
+	permission := "order:cancel"
+	if kind == "ship" {
+		permission = "order:ship"
+	}
+	if !actor.Can(permission) {
 		return MutationResult{}, &apiutil.Error{Status: 403, Code: "forbidden", Message: "仅管理员可发货"}
 	}
 	input, err := normalizeFulfillment(input, kind)
@@ -23,7 +27,7 @@ func (s Service) Fulfill(ctx context.Context, actor identity.Actor, id uint64, k
 		return MutationResult{}, err
 	}
 	// 资源归属不可修改，但角色可能变化；成功请求重放也必须服从当前访问范围。
-	if err = authorizeFulfillment(ctx, s.DB, actor, id); err != nil {
+	if err = authorizeFulfillment(ctx, s.DB, actor, id, permission); err != nil {
 		return MutationResult{}, err
 	}
 	return s.transact(ctx, actor, input.RequestID, kind, id, input, func(tx *sql.Tx) (MutationResult, error) { return fulfillInTx(ctx, tx, actor, id, kind, input) })
@@ -45,7 +49,11 @@ func fulfillInTx(ctx context.Context, tx *sql.Tx, actor identity.Actor, id uint6
 	if err != nil {
 		return out, err
 	}
-	if err = access(actor, summary); err != nil {
+	permission := "order:cancel"
+	if kind == "ship" {
+		permission = "order:ship"
+	}
+	if err = access(actor, summary, permission); err != nil {
 		return out, err
 	}
 	if summary.Version != *input.ExpectedVersion {

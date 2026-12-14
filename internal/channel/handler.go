@@ -12,17 +12,18 @@ type Handler struct{ DB *sql.DB }
 
 // Register 注册店铺、映射和外部事实查询；重试、解析操作由任务应用用例注册。
 func (h Handler) Register(r *gin.Engine, a auth.Handler) {
-	g := r.Group("/channel-stores", a.Authenticate(), auth.RequireRole("admin"))
-	g.GET("", h.stores)
-	g.POST("", h.saveStore)
-	g.PUT("/:id", h.saveStore)
-	g.GET("/:id/sku-mappings", h.mappings)
-	g.POST("/:id/sku-mappings", h.saveMapping)
-	g.PUT("/:id/sku-mappings/:mappingId", h.saveMapping)
-	external := r.Group("/external-orders", a.Authenticate(), auth.RequireRole("admin"))
-	external.GET("/:id", h.external)
-	external.GET("/:id/resolutions", h.resolutions)
-	external.GET("/:id/resolution-preview", h.preview)
+	g := r.Group("/channel-stores", a.Authenticate())
+	g.GET("", auth.Require("channel:read"), h.stores)
+	r.GET("/lookups/channel-stores", a.Authenticate(), auth.Require("channel:read", "import:read", "import:submit"), h.stores)
+	g.POST("", auth.Require("channel:store-write"), h.saveStore)
+	g.PUT("/:id", auth.Require("channel:store-write"), h.saveStore)
+	g.GET("/:id/sku-mappings", auth.Require("channel:read"), h.mappings)
+	g.POST("/:id/sku-mappings", auth.Require("channel:mapping-write"), h.saveMapping)
+	g.PUT("/:id/sku-mappings/:mappingId", auth.Require("channel:mapping-write"), h.saveMapping)
+	external := r.Group("/external-orders", a.Authenticate())
+	external.GET("/:id", auth.Require("channel:read"), h.external)
+	external.GET("/:id/resolutions", auth.Require("channel:read"), h.resolutions)
+	external.GET("/:id/resolution-preview", auth.Require("channel:read"), h.preview)
 }
 
 // reply 统一安全错误输出。

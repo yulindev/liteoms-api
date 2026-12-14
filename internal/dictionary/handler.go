@@ -13,17 +13,17 @@ type Handler struct{ DB *sql.DB }
 
 // Register 管理接口只对管理员开放，快照允许当前组织的已登录业务用户读取。
 func (h Handler) Register(r *gin.Engine, a auth.Handler) {
-	g := r.Group("/dictionary-types", a.Authenticate(), auth.RequireRole("admin"))
-	g.GET("", h.list(false))
-	g.GET("/:id", h.detail(false))
-	g.POST("", h.save(false, false, false))
-	g.PUT("/:id", h.save(false, true, false))
-	g.PUT("/:id/status", h.save(false, true, true))
-	g.GET("/:id/items", h.list(true))
-	g.GET("/:id/items/:itemId", h.detail(true))
-	g.POST("/:id/items", h.save(true, false, false))
-	g.PUT("/:id/items/:itemId", h.save(true, true, false))
-	g.PUT("/:id/items/:itemId/status", h.save(true, true, true))
+	g := r.Group("/dictionary-types", a.Authenticate())
+	g.GET("", auth.Require("dictionary:read"), h.list(false))
+	g.GET("/:id", auth.Require("dictionary:read"), h.detail(false))
+	g.POST("", auth.Require("dictionary:write"), h.save(false, false, false))
+	g.PUT("/:id", auth.Require("dictionary:write"), h.save(false, true, false))
+	g.PUT("/:id/status", auth.Require("dictionary:status"), h.save(false, true, true))
+	g.GET("/:id/items", auth.Require("dictionary:read"), h.list(true))
+	g.GET("/:id/items/:itemId", auth.Require("dictionary:read"), h.detail(true))
+	g.POST("/:id/items", auth.Require("dictionary:write"), h.save(true, false, false))
+	g.PUT("/:id/items/:itemId", auth.Require("dictionary:write"), h.save(true, true, false))
+	g.PUT("/:id/items/:itemId/status", auth.Require("dictionary:status"), h.save(true, true, true))
 	r.GET("/dictionaries/snapshot", a.Authenticate(), h.snapshot)
 }
 
@@ -110,7 +110,7 @@ func (h Handler) save(item, existing, state bool) gin.HandlerFunc {
 // snapshot 鉴权完成后才比较 ETag，304 没有 JSON 正文，禁止共享代理跨账号缓存。
 func (h Handler) snapshot(c *gin.Context) {
 	user, _ := auth.CurrentUser(c)
-	out, tag, err := (Service{h.DB}).Snapshot(c.Request.Context(), fmt.Sprintf("%d:%s", user.ID, user.Role))
+	out, tag, err := (Service{h.DB}).Snapshot(c.Request.Context(), fmt.Sprintf("user:%d", user.ID))
 	if err != nil {
 		apiutil.Fail(c, err)
 		return

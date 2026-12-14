@@ -181,22 +181,6 @@ paths:
         '403': { description: 权限不足 }
         '404': { description: 商品不存在 }
         '500': { description: 服务暂时不可用 }
-    patch:
-      deprecated: true
-      description: 兼容旧客户端；字段与 PUT 相同，建议新客户端使用 PUT。
-      security: [{ sessionCookie: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/ProductInput' }
-      responses:
-        '200': { description: 保存成功 }
-        '400': { description: 参数无效或修改了编号 }
-        '401': { description: 未登录 }
-        '403': { description: 权限不足 }
-        '404': { description: 商品不存在 }
-        '500': { description: 服务暂时不可用 }
   /products/{id}/status:
     put:
       description: 管理员设置商品状态，SKU 状态保持不变。
@@ -261,23 +245,6 @@ paths:
         '400': { description: 密码格式无效或当前密码错误 }
         '401': { description: 会话无效或已撤销 }
         '500': { description: 服务暂时不可用 }
-  /auth/me:
-    get:
-      security: [{ sessionCookie: [] }]
-      responses:
-        '200':
-          description: 当前用户
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [id, username, role]
-                properties:
-                  id: { type: integer, format: int64 }
-                  username: { type: string }
-                  role: { type: string, enum: [admin, operator] }
-        '401': { description: 会话无效或用户已禁用 }
-        '500': { description: 服务暂时不可用 }
   /auth/logout:
     post:
       security: [{ sessionCookie: [] }]
@@ -285,92 +252,82 @@ paths:
         '200': { description: 会话已撤销 }
         '401': { description: 会话无效或用户已禁用 }
         '500': { description: 服务暂时不可用 }
+  /auth/me:
+    $ref: './access.yaml#/paths/~1auth~1me'
+  /auth/access:
+    $ref: './access.yaml#/paths/~1auth~1access'
+  /permissions/tree:
+    $ref: './access.yaml#/paths/~1permissions~1tree'
+  /menus/tree:
+    $ref: './access.yaml#/paths/~1menus~1tree'
+  /menus/route-options:
+    $ref: './access.yaml#/paths/~1menus~1route-options'
   /users:
-    get:
-      security: [{ sessionCookie: [] }]
-      description: 管理员分页查询用户，默认不包含已逻辑删除账号。
-      parameters:
-        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 100000, default: 1 } }
-        - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
-        - { name: username, in: query, description: 账号关键词，按字面匹配, schema: { type: string, maxLength: 64 } }
-        - { name: status, in: query, schema: { type: string, enum: [active, disabled] } }
-      responses:
-        '200':
-          description: 用户列表和分页信息
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  items:
-                    type: array
-                    items: { $ref: '#/components/schemas/User' }
-                  total: { type: integer }
-                  page: { type: integer }
-                  page_size: { type: integer }
-        '400': { description: 查询参数无效 }
-        '401': { description: 未登录 }
-        '403': { description: 权限不足 }
-        '500': { description: 服务暂时不可用 }
-    post:
-      security: [{ sessionCookie: [] }]
-      description: 管理员创建业务员，账号最多 64 字节，密码为 8 至 72 字节。
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [username, password]
-              properties:
-                username: { type: string }
-                password: { type: string, format: password }
-      responses:
-        '201':
-          description: 业务员已创建
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/User' }
-        '400': { description: 输入无效 }
-        '401': { description: 未登录 }
-        '403': { description: 权限不足 }
-        '409': { description: 账号已存在，包括已删除账号 }
-        '500': { description: 服务暂时不可用 }
-  /users/{id}/status:
-    patch:
-      security: [{ sessionCookie: [] }]
-      description: 管理员启用或禁用业务员，禁用会撤销会话。
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [status]
-              properties:
-                status: { type: string, enum: [active, disabled] }
-      responses:
-        '200': { description: 操作成功 }
-        '400': { description: 参数无效 }
-        '401': { description: 未登录 }
-        '403': { description: 权限不足 }
-        '404': { description: 业务员不存在或已删除 }
-        '500': { description: 服务暂时不可用 }
+    $ref: './access.yaml#/paths/~1users'
   /users/{id}:
-    delete:
+    $ref: './access.yaml#/paths/~1users~1{id}'
+  /users/{id}/status:
+    $ref: './access.yaml#/paths/~1users~1{id}~1status'
+  /roles:
+    $ref: './access.yaml#/paths/~1roles'
+  /roles/{id}:
+    $ref: './access.yaml#/paths/~1roles~1{id}'
+  /roles/{id}/status:
+    $ref: './access.yaml#/paths/~1roles~1{id}~1status'
+  /menus:
+    $ref: './access.yaml#/paths/~1menus'
+  /menus/{id}:
+    $ref: './access.yaml#/paths/~1menus~1{id}'
+  /menus/{id}/status:
+    $ref: './access.yaml#/paths/~1menus~1{id}~1status'
+  /users/{id}/roles:
+    $ref: './access.yaml#/paths/~1users~1{id}~1roles'
+  /users/{id}/password-resets:
+    $ref: './access.yaml#/paths/~1users~1{id}~1password-resets'
+  /roles/{id}/permissions:
+    $ref: './access.yaml#/paths/~1roles~1{id}~1permissions'
+  /roles/{id}/users:
+    $ref: './access.yaml#/paths/~1roles~1{id}~1users'
+  /lookups/warehouses:
+    get:
+      description: 按用例能力开放的只读选项，不授予维护页面访问；权限矩阵见 access-design.md
       security: [{ sessionCookie: [] }]
-      description: 管理员逻辑删除业务员并撤销会话，保留账号记录和账号名。
       parameters:
-        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
       responses:
-        '200': { description: 删除成功 }
-        '400': { description: 用户 ID 无效 }
-        '401': { description: 未登录 }
-        '403': { description: 权限不足 }
-        '404': { description: 业务员不存在或已删除 }
-        '500': { description: 服务暂时不可用 }
+        '200': { description: 'warehouses 的受限列表表示，结构与对应读取 DTO 相同' }
+        '403': { description: 没有对应业务用途能力 }
+  /lookups/skus:
+    get:
+      description: 按用例能力开放的只读选项，不授予维护页面访问；权限矩阵见 access-design.md
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: 'skus 的受限列表表示，结构与对应读取 DTO 相同' }
+        '403': { description: 没有对应业务用途能力 }
+  /lookups/inventory:
+    get:
+      description: 按用例能力开放的只读选项，不授予维护页面访问；权限矩阵见 access-design.md
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: 'inventory 的受限列表表示，结构与对应读取 DTO 相同' }
+        '403': { description: 没有对应业务用途能力 }
+  /lookups/channel-stores:
+    get:
+      description: 按用例能力开放的只读选项，不授予维护页面访问；权限矩阵见 access-design.md
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: 'channel-stores 的受限列表表示，结构与对应读取 DTO 相同' }
+        '403': { description: 没有对应业务用途能力 }
 components:
   schemas:
     ProductInput:
@@ -391,13 +348,7 @@ components:
             id: { type: integer, format: int64 }
             status: { type: string, enum: [draft, active, inactive] }
     User:
-      type: object
-      properties:
-        id: { type: integer, format: int64 }
-        username: { type: string }
-        role: { type: string, enum: [admin, operator] }
-        status: { type: string, enum: [active, disabled] }
-        created_at: { type: string, format: date-time }
+      $ref: './access.yaml#/components/schemas/User'
   securitySchemes:
     sessionCookie:
       type: apiKey

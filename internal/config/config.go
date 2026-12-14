@@ -12,6 +12,7 @@ import (
 
 // Config 保存服务启动配置。
 type Config struct {
+	MenuMaxDepth int // MenuMaxDepth 是完整菜单树的最大层级，默认八层。
 	// ImportWorkers 是后台导入并发，0 表示禁用自动处理以便手动测试。
 	ImportWorkers int
 	// Address 是 HTTP 服务监听地址。
@@ -94,5 +95,12 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("LITEOMS_IMPORT_WORKERS 必须为 0 至 4")
 		}
 	}
-	return Config{ImportWorkers: workers, Address: address, DatabaseAddress: databaseAddress, DatabaseName: databaseName, DatabaseUser: databaseUser, DatabasePassword: databasePassword, SecureCookie: secureCookie}, nil
+	menuDepth := 8
+	if value := getValue("LITEOMS_MENU_MAX_DEPTH"); value != "" {
+		menuDepth, err = strconv.Atoi(value)
+		if err != nil || menuDepth < 2 || menuDepth > 32 {
+			return Config{}, fmt.Errorf("LITEOMS_MENU_MAX_DEPTH 必须为 2 至 32")
+		}
+	}
+	return Config{MenuMaxDepth: menuDepth, ImportWorkers: workers, Address: address, DatabaseAddress: databaseAddress, DatabaseName: databaseName, DatabaseUser: databaseUser, DatabasePassword: databasePassword, SecureCookie: secureCookie}, nil
 }

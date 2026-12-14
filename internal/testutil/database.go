@@ -67,7 +67,8 @@ func Database(t *testing.T) *sql.DB {
 		}
 	}
 	for _, statement := range []string{
-		"INSERT INTO users(id,username,password_hash,role,status) VALUES(1,'admin','test','admin','active'),(2,'operator','test','operator','active'),(3,'other','test','operator','active')",
+		"INSERT INTO users(id,username,display_name,password_hash,is_super_admin,status) VALUES(1,'admin','管理员','test',TRUE,'active'),(2,'operator','业务员','test',FALSE,'active'),(3,'other','其他业务员','test',FALSE,'active')",
+		"INSERT INTO user_roles(user_id,role_id) VALUES(2,1),(3,1)",
 		"INSERT INTO warehouses(id,code,name) VALUES(1,'W1','一仓'),(2,'W2','二仓')",
 		"UPDATE warehouse_settings SET default_warehouse_id=1 WHERE id=1",
 		"INSERT INTO products(id,product_code,name,status) VALUES(1,'P1','商品','active')",

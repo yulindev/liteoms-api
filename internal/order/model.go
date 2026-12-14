@@ -268,11 +268,15 @@ type MutationResult struct {
 }
 
 // access 在查询和写入中统一限制人工资源范围，系统只允许内部创建渠道订单。
-func access(a identity.Actor, s Summary) error {
-	if !a.Valid() || a.Type != "user" {
+func access(a identity.Actor, s Summary, permissions ...string) error {
+	permission := "order:read"
+	if len(permissions) > 0 {
+		permission = permissions[0]
+	}
+	if !a.Can(permission) {
 		return &apiutil.Error{Status: 403, Code: "forbidden", Message: "没有订单访问权限"}
 	}
-	if a.Role != "admin" && (s.SourceType != "manual" || s.CreatedBy == nil || *s.CreatedBy != *a.UserID) {
+	if !a.Grants.All(permission) && permission != "order:ship" && (s.SourceType != "manual" || s.CreatedBy == nil || *s.CreatedBy != *a.UserID) {
 		return &apiutil.Error{Status: 403, Code: "forbidden", Message: "没有订单访问权限"}
 	}
 	return nil

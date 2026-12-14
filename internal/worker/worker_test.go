@@ -30,7 +30,7 @@ func TestWorkerProcessesAndStops(t *testing.T) {
 	}
 	price, total := int64(100), int64(200)
 	raw, _ := json.Marshal(channel.Payload{ExternalOrderNo: "WORKER-1", Status: "new", Currency: "CNY", TotalAmount: &total, Recipient: order.Recipient{Name: "演示人", Phone: "000-000", AddressLine: "虚构地址"}, Items: []channel.ExternalLine{{SKUCode: "EXT", Quantity: 2, Price: &price}}})
-	if _, err = (importjob.Service{DB: db}).Submit(ctx, identity.User(auth.User{ID: 1, Role: "admin"}), importjob.SubmitInput{RequestID: "worker-test", StoreID: store, Orders: []json.RawMessage{raw}}); err != nil {
+	if _, err = (importjob.Service{DB: db}).Submit(ctx, identity.User(auth.User{ID: 1, Grants: testutil.Grants(true)}), importjob.SubmitInput{RequestID: "worker-test", StoreID: store, Orders: []json.RawMessage{raw}}); err != nil {
 		t.Fatal(err)
 	}
 	runCtx, cancel := context.WithCancel(ctx)

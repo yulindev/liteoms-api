@@ -4,11 +4,10 @@ import (
 	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/hex"
+	"github.com/yulindev/liteoms-api/internal/testutil"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -16,15 +15,15 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// TestRequireRole 验证角色匹配和缺少认证信息时的处理。
-func TestRequireRole(t *testing.T) {
+// TestRequirePermission 验证角色匹配和缺少认证信息时的处理。
+func TestRequirePermission(t *testing.T) {
 	// router 使用测试用户信息验证角色中间件。
 	router := gin.New()
 	router.GET("/admin", func(c *gin.Context) {
-		c.Set(currentUserKey, User{ID: 1, Username: "tester", Role: "admin"})
+		c.Set(currentUserKey, User{ID: 1, Username: "tester", Grants: testutil.Grants(true)})
 		c.Next()
-	}, RequireRole("admin"), func(c *gin.Context) { c.Status(http.StatusNoContent) })
-	router.GET("/missing", RequireRole("admin"), func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	}, Require("user:read"), func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	router.GET("/missing", Require("user:read"), func(c *gin.Context) { c.Status(http.StatusNoContent) })
 	// response 保存各条测试路由的响应。
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/admin", nil))
@@ -40,17 +39,7 @@ func TestRequireRole(t *testing.T) {
 
 // TestLoginLifecycle 使用独立测试账号验证真实数据库中的登录和退出。
 func TestLoginLifecycle(t *testing.T) {
-	// dsn 指向已迁移的测试数据库，未设置时跳过集成测试。
-	dsn := os.Getenv("LITEOMS_TEST_DSN")
-	if dsn == "" {
-		t.Skip("未设置 LITEOMS_TEST_DSN")
-	}
-	// db 是测试使用的连接池。
-	db, err := sql.Open("mysql", dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := testutil.Database(t)
 	// randomName 用随机后缀避免与真实账号冲突。
 	randomName := make([]byte, 12)
 	if _, err := rand.Read(randomName); err != nil {
@@ -64,7 +53,7 @@ func TestLoginLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	// result 用于获取新建用户 ID，以便只清理测试数据。
-	result, err := db.Exec("INSERT INTO users (username, password_hash, role, status) VALUES (?, ?, 'operator', 'active')", username, string(hash))
+	result, err := db.Exec("INSERT INTO users (username, password_hash, status) VALUES (?, ?, 'active')", username, string(hash))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +72,7 @@ func TestLoginLifecycle(t *testing.T) {
 	(Handler{DB: db}).Register(router)
 	// protected 是仅供管理员访问的测试路由。
 	protected := router.Group("/test", (Handler{DB: db}).Authenticate())
-	protected.GET("/admin", RequireRole("admin"), func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	protected.GET("/admin", Require("user:read"), func(c *gin.Context) { c.Status(http.StatusNoContent) })
 	// anonymous 验证未登录请求被认证中间件拒绝。
 	anonymous := httptest.NewRecorder()
 	router.ServeHTTP(anonymous, httptest.NewRequest(http.MethodGet, "/test/admin", nil))

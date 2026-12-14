@@ -15,7 +15,7 @@ import (
 // Service 是 HTTP 手工操作的事务持有者；渠道用例直接调用接受 tx 的创建核心。
 type Service struct{ DB *sql.DB }
 
-// requestDigest 显式封装操作协议；业务字段由各固定 DTO 提供，内部 Actor.Role 不参与。
+// requestDigest 显式封装操作协议；业务字段由各固定 DTO 提供，执行者授权能力不参与。
 func requestDigest(schema, actor string, target uint64, input any) [32]byte {
 	payload := struct {
 		Schema string `json:"schema"`
@@ -85,6 +85,9 @@ func (s Service) transact(ctx context.Context, actor identity.Actor, requestID, 
 
 // CreateManual 规范化输入并拥有整次创建事务，不接受客户端价格或系统身份。
 func (s Service) CreateManual(ctx context.Context, actor identity.Actor, input CreateInput) (MutationResult, error) {
+	if !actor.Can("order:create") {
+		return MutationResult{}, &apiutil.Error{Status: 403, Code: "forbidden", Message: "没有创建订单权限"}
+	}
 	input, err := normalizeCreate(input)
 	if err != nil {
 		return MutationResult{}, err

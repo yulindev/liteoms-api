@@ -12,15 +12,15 @@ import (
 type Handler struct{ DB *sql.DB }
 
 // Register 注册库存查询及管理员写接口。
-// Authenticate 在进入处理函数前验证 Cookie 会话；RequireRole 在写操作前检查管理员角色。
-// 因此查询允许管理员和业务员，补货和盘点仅允许管理员。
+// Authenticate 校验会话，Require 分别校验查询、入仓、补货及盘点能力。
 func (h Handler) Register(router *gin.Engine, authentication auth.Handler) {
 	group := router.Group("/inventory", authentication.Authenticate()) // group 统一校验登录。
-	group.GET("", h.list)
-	group.POST("", auth.RequireRole("admin"), h.admit)
-	group.GET("/:inventoryId/movements", h.movements)
-	group.POST("/:inventoryId/receipts", auth.RequireRole("admin"), h.write("receipt"))
-	group.POST("/:inventoryId/adjustments", auth.RequireRole("admin"), h.write("adjustment"))
+	router.GET("/lookups/inventory", authentication.Authenticate(), auth.Require("inventory:read", "order:create"), h.list)
+	group.GET("", auth.Require("inventory:read"), h.list)
+	group.POST("", auth.Require("inventory:admit"), h.admit)
+	group.GET("/:inventoryId/movements", auth.Require("inventory:read"), h.movements)
+	group.POST("/:inventoryId/receipts", auth.Require("inventory:receipt"), h.write("receipt"))
+	group.POST("/:inventoryId/adjustments", auth.Require("inventory:adjust"), h.write("adjustment"))
 }
 
 // parsePage 只负责字符串转换，参数范围由服务层校验。

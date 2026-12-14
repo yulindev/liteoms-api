@@ -17,7 +17,9 @@ import (
 )
 
 // adminActor 仅对应隔离库的虚构管理员。
-func adminActor() identity.Actor { return identity.User(auth.User{ID: 1, Role: "admin"}) }
+func adminActor() identity.Actor {
+	return identity.User(auth.User{ID: 1, Grants: testutil.Grants(true)})
+}
 
 // payload 为可重复生成的规范化外部事实，成交价与目录价刻意不同。
 func payload(no string, quantity int64) channel.Payload {

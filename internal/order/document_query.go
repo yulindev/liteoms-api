@@ -186,6 +186,9 @@ type ReservationView struct {
 // Reservations 不泄露他人订单，返回的可见占用合计可能小于库存总预留。
 func (s QueryService) Reservations(ctx context.Context, actor identity.Actor, id uint64, page, size int) (Page[ReservationView], error) {
 	out := Page[ReservationView]{Items: make([]ReservationView, 0), Page: page, PageSize: size}
+	if !actor.Can("order:read") {
+		return out, &apiutil.Error{Status: 403, Code: "forbidden", Message: "没有查询权限"}
+	}
 	if !validPage(page, size) || !actor.Valid() || actor.Type != "user" {
 		return out, apiutil.Invalid
 	}
@@ -193,8 +196,8 @@ func (s QueryService) Reservations(ctx context.Context, actor identity.Actor, id
 	if err := s.DB.QueryRowContext(ctx, "SELECT id FROM inventory WHERE id=?", id).Scan(&exists); err != nil {
 		return out, err
 	}
-	where := " FROM inventory_reservations r JOIN order_items i ON i.id=r.order_item_id JOIN orders o ON o.id=i.order_id WHERE r.inventory_id=? AND (?='admin' OR (o.source_type='manual' AND o.created_by=?))"
-	args := []any{id, actor.Role, actor.UserID}
+	where := " FROM inventory_reservations r JOIN order_items i ON i.id=r.order_item_id JOIN orders o ON o.id=i.order_id WHERE r.inventory_id=? AND (?=TRUE OR (o.source_type='manual' AND o.created_by=?))"
+	args := []any{id, actor.Grants.All("order:read"), actor.UserID}
 	if err := s.DB.QueryRowContext(ctx, "SELECT COUNT(*)"+where, args...).Scan(&out.Total); err != nil {
 		return out, err
 	}

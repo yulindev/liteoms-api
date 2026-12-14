@@ -14,7 +14,7 @@ import (
 // Submit 接收整批结构合法的文件；每张订单的数据错误保存到项，不阻止其他项执行。
 func (s Service) Submit(ctx context.Context, actor identity.Actor, input SubmitInput) (JobRef, error) {
 	var out JobRef
-	if err := admin(actor); err != nil {
+	if err := authorize(actor, "import:submit"); err != nil {
 		return out, err
 	}
 	entries, err := prepare(input)

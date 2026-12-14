@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/yulindev/liteoms-api/internal/access"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -21,9 +22,12 @@ const currentUserKey = "liteoms.auth.user" // currentUserKey 是请求上下文�
 
 // User 保存已认证用户的基本信息。
 type User struct {
-	ID       uint64 // ID 是用户唯一标识。
-	Username string // Username 是登录账号。
-	Role     string // Role 是用户角色。
+	ID          uint64               // ID 是用户唯一标识。
+	Username    string               // Username 是登录账号。
+	DisplayName string               `json:"display_name"`   // DisplayName 是账号展示名称。
+	SuperAdmin  bool                 `json:"is_super_admin"` // SuperAdmin 仅由初始化命令设置。
+	Roles       []access.RoleSummary `json:"roles"`          // Roles 只用于展示。
+	Grants      access.Grants        `json:"-"`              // Grants 是当前请求读取的有效能力。
 }
 
 // Handler 提供登录及会话操作。
@@ -38,6 +42,7 @@ func (h Handler) Register(router *gin.Engine) {
 	// protected 是需要有效会话的身份接口分组。
 	protected := router.Group("/auth", h.Authenticate())
 	protected.GET("/me", h.me)
+	protected.GET("/access", h.access)
 	protected.POST("/logout", h.logout)
 	protected.POST("/change-password", h.changePassword)
 }
@@ -64,7 +69,7 @@ func (h Handler) Authenticate() gin.HandlerFunc {
 			return
 		}
 		// id、username、role 是有效会话对应的用户信息。
-		id, username, role, err := h.current(c.Request.Context(), token)
+		user, err := h.current(c.Request.Context(), token)
 		if errors.Is(err, sql.ErrNoRows) {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "请先登录"})
 			return
@@ -73,13 +78,13 @@ func (h Handler) Authenticate() gin.HandlerFunc {
 			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "服务暂时不可用"})
 			return
 		}
-		c.Set(currentUserKey, User{ID: id, Username: username, Role: role})
+		c.Set(currentUserKey, user)
 		c.Next()
 	}
 }
 
-// RequireRole 要求当前用户拥有指定角色，应在认证中间件之后使用。
-func RequireRole(role string) gin.HandlerFunc {
+// Require 要求至少一个明确能力，供辅助选择接口表达用途授权。
+func Require(permissions ...string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// user 是认证中间件提供的用户信息。
 		user, ok := CurrentUser(c)
@@ -87,7 +92,11 @@ func RequireRole(role string) gin.HandlerFunc {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "请先登录"})
 			return
 		}
-		if user.Role != role {
+		allowed := false
+		for _, permission := range permissions {
+			allowed = allowed || user.Grants.Can(permission)
+		}
+		if !allowed {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "没有操作权限"})
 			return
 		}
@@ -233,21 +242,47 @@ func (h Handler) changePassword(c *gin.Context) {
 }
 
 // current 查询有效会话的用户，token 是客户端提交的随机凭证。
-func (h Handler) current(ctx context.Context, token string) (uint64, string, string, error) {
-	// id、username 和 role 是已认证用户的信息。
-	var id uint64
-	var username, role string
+func (h Handler) current(ctx context.Context, token string) (User, error) {
+	// user 与能力在同一个只读事务中装载，避免角色停用时产生混合快照。
+	var user User
+	tx, err := h.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		return user, err
+	}
+	defer tx.Rollback()
 	// digest 是会话凭证的 SHA-256 摘要。
 	digest := sha256.Sum256([]byte(token))
-	err := h.DB.QueryRowContext(ctx, "SELECT u.id, u.username, u.role FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > UTC_TIMESTAMP(6) AND u.status = 'active'", digest[:]).Scan(&id, &username, &role)
-	return id, username, role, err
+	err = tx.QueryRowContext(ctx, "SELECT u.id,u.username,u.display_name,u.is_super_admin FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>UTC_TIMESTAMP(6) AND u.status='active'", digest[:]).Scan(&user.ID, &user.Username, &user.DisplayName, &user.SuperAdmin)
+	if err != nil {
+		return user, err
+	}
+	user.Grants, err = access.LoadGrants(ctx, tx, user.ID, user.SuperAdmin)
+	if err != nil {
+		return user, err
+	}
+	user.Roles, err = access.LoadRoles(ctx, tx, user.ID)
+	if err != nil {
+		return user, err
+	}
+	return user, tx.Commit()
 }
 
 // me 返回当前有效会话的用户信息。
 func (h Handler) me(c *gin.Context) {
 	// user 是经过认证中间件验证的当前用户。
 	user, _ := CurrentUser(c)
-	c.JSON(http.StatusOK, gin.H{"id": user.ID, "username": user.Username, "role": user.Role})
+	c.JSON(http.StatusOK, gin.H{"id": user.ID, "username": user.Username, "display_name": user.DisplayName, "is_super_admin": user.SuperAdmin, "roles": user.Roles})
+}
+
+// access 返回当前用户一致性授权快照，失败时不降级到历史授权。
+func (h Handler) access(c *gin.Context) {
+	user, _ := CurrentUser(c)
+	out, err := access.LoadSnapshot(c.Request.Context(), h.DB, user.ID)
+	if err != nil {
+		c.JSON(503, gin.H{"error": "授权快照暂时不可用"})
+		return
+	}
+	c.JSON(200, out)
 }
 
 // logout 撤销当前会话并清除浏览器 Cookie。

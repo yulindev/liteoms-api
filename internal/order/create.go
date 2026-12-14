@@ -17,7 +17,7 @@ func CreateInTx(ctx context.Context, tx *sql.Tx, actor identity.Actor, plan Crea
 	if err != nil {
 		return out, err
 	}
-	if !actor.Valid() || !apiutil.RequestPattern.MatchString(requestID) || (plan.Source == "manual" && actor.Type != "user") || (plan.Source == "channel" && actor.Type != "system") {
+	if !actor.Valid() || !apiutil.RequestPattern.MatchString(requestID) || (plan.Source == "manual" && !actor.Can("order:create")) || (plan.Source == "channel" && actor.Type != "system") {
 		return out, apiutil.Invalid
 	}
 	if err = warehouse.LockActive(ctx, tx, plan.WarehouseID); err != nil {

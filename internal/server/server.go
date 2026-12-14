@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/yulindev/liteoms-api/internal/accessadmin"
 	"github.com/yulindev/liteoms-api/internal/auth"
 	"github.com/yulindev/liteoms-api/internal/channel"
 	"github.com/yulindev/liteoms-api/internal/dictionary"
@@ -18,7 +19,7 @@ import (
 )
 
 // NewHandler 创建健康检查路由和异常恢复中间件。
-func NewHandler(logger *slog.Logger, db *sql.DB, secureCookie bool) http.Handler {
+func NewHandler(logger *slog.Logger, db *sql.DB, secureCookie bool, menuDepth ...int) http.Handler {
 	// router 是处理 HTTP 请求的 Gin 路由器。
 	router := gin.New()
 	router.Use(requestContext(), requestLogging(logger), safeRecovery())
@@ -30,6 +31,11 @@ func NewHandler(logger *slog.Logger, db *sql.DB, secureCookie bool) http.Handler
 		// authentication 为用户接口提供身份校验。
 		authentication := auth.Handler{DB: db, SecureCookie: secureCookie}
 		authentication.Register(router)
+		depth := 8
+		if len(menuDepth) > 0 && menuDepth[0] >= 2 && menuDepth[0] <= 32 {
+			depth = menuDepth[0]
+		}
+		(accessadmin.Handler{DB: db, MaxDepth: depth}).Register(router, authentication)
 		(user.Handler{DB: db}).Register(router, authentication)
 		(product.Handler{DB: db}).Register(router, authentication)
 		(dictionary.Handler{DB: db}).Register(router, authentication)

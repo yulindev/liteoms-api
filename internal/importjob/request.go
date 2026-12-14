@@ -17,7 +17,11 @@ type Service struct{ DB *sql.DB }
 
 // request 对提交、人工重试和重新解析保存首次结果，不将工作器令牌混入摘要。
 func (s Service) request(ctx context.Context, actor identity.Actor, id, operation string, target uint64, payload any, execute func(*sql.Tx) (json.RawMessage, error)) (json.RawMessage, error) {
-	if err := admin(actor); err != nil {
+	permission := "import:" + operation
+	if operation == "submit" {
+		permission = "import:submit"
+	}
+	if err := authorize(actor, permission); err != nil {
 		return nil, err
 	}
 	if !apiutil.RequestPattern.MatchString(id) {

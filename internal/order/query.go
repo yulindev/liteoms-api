@@ -93,17 +93,17 @@ func validPage(page, size int) bool { return page >= 1 && page <= 100000 && size
 // List 把资源范围写入 SQL；普通列表总数与当前页允许短暂变化，详情使用一致性快照。
 func (s QueryService) List(ctx context.Context, actor identity.Actor, q Query) (Page[Summary], error) {
 	out := Page[Summary]{Items: make([]Summary, 0), Page: q.Page, PageSize: q.PageSize}
-	if !actor.Valid() || actor.Type != "user" {
+	if !actor.Can("order:read") {
 		return out, &apiutil.Error{Status: 403, Code: "forbidden", Message: "没有查询权限"}
 	}
 	if !validPage(q.Page, q.PageSize) || !apiutil.Text(q.OrderNo, 64, false) || !apiutil.Text(q.CustomerReference, 200, false) || (q.Lifecycle != "" && q.Lifecycle != "open" && q.Lifecycle != "closed") || (q.Source != "" && q.Source != "manual" && q.Source != "channel") || (q.From != nil && q.To != nil && !q.From.Before(*q.To)) {
 		return out, apiutil.Invalid
 	}
-	if actor.Role != "admin" && q.CreatedBy != 0 {
+	if !actor.Grants.All("order:read") && q.CreatedBy != 0 {
 		return out, &apiutil.Error{Status: 403, Code: "forbidden", Message: "仅管理员可按创建人筛选"}
 	}
-	where := " WHERE (?='admin' OR (o.source_type='manual' AND o.created_by=?)) AND (?='' OR o.lifecycle=?) AND (?='' OR o.source_type=?) AND (?='' OR o.order_no=?) AND LOCATE(?,o.customer_reference)>0 AND (?=0 OR o.warehouse_id=?) AND (?=0 OR o.created_by=?) AND (? IS NULL OR o.created_at>=?) AND (? IS NULL OR o.created_at<?) AND (?=0 OR EXISTS(SELECT 1 FROM external_orders e WHERE e.order_id=o.id AND e.store_id=?))"
-	args := []any{actor.Role, actor.UserID, q.Lifecycle, q.Lifecycle, q.Source, q.Source, q.OrderNo, q.OrderNo, q.CustomerReference, q.WarehouseID, q.WarehouseID, q.CreatedBy, q.CreatedBy, q.From, q.From, q.To, q.To, q.StoreID, q.StoreID}
+	where := " WHERE (?=TRUE OR (o.source_type='manual' AND o.created_by=?)) AND (?='' OR o.lifecycle=?) AND (?='' OR o.source_type=?) AND (?='' OR o.order_no=?) AND LOCATE(?,o.customer_reference)>0 AND (?=0 OR o.warehouse_id=?) AND (?=0 OR o.created_by=?) AND (? IS NULL OR o.created_at>=?) AND (? IS NULL OR o.created_at<?) AND (?=0 OR EXISTS(SELECT 1 FROM external_orders e WHERE e.order_id=o.id AND e.store_id=?))"
+	args := []any{actor.Grants.All("order:read"), actor.UserID, q.Lifecycle, q.Lifecycle, q.Source, q.Source, q.OrderNo, q.OrderNo, q.CustomerReference, q.WarehouseID, q.WarehouseID, q.CreatedBy, q.CreatedBy, q.From, q.From, q.To, q.To, q.StoreID, q.StoreID}
 	if err := s.DB.QueryRowContext(ctx, "SELECT COUNT(*) FROM orders o"+where, args...).Scan(&out.Total); err != nil {
 		return out, err
 	}

@@ -1,0 +1,2139 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "LiteOMS 授权管理",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/auth/me": {
+      "get": {
+        "description": "当前身份及已分配角色摘要，角色代码不用于推导能力",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；管理写重放返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionUser"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "格式、范围或树结构错误"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无能力、越权或受保护身份"
+          },
+          "404": {
+            "description": "资源不存在"
+          },
+          "409": {
+            "description": "版本、幂等键或编码冲突"
+          },
+          "503": {
+            "description": "数据库繁忙，保留原请求确认"
+          }
+        }
+      }
+    },
+    "/auth/access": {
+      "get": {
+        "description": "同一只读快照内的有效能力、逐能力范围、已授权路由与导航树",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；管理写重放返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Access"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "格式、范围或树结构错误"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无能力、越权或受保护身份"
+          },
+          "404": {
+            "description": "资源不存在"
+          },
+          "409": {
+            "description": "版本、幂等键或编码冲突"
+          },
+          "503": {
+            "description": "数据库繁忙，保留原请求确认"
+          }
+        }
+      }
+    },
+    "/permissions/tree": {
+      "get": {
+        "description": "role:read 或 menu:read；代码能力目录和导航聚合树，父节点不保存授权",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；管理写重放返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Permission"
+                      }
+                    },
+                    "tree": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PermissionNode"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "tree"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "格式、范围或树结构错误"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无能力、越权或受保护身份"
+          },
+          "404": {
+            "description": "资源不存在"
+          },
+          "409": {
+            "description": "版本、幂等键或编码冲突"
+          },
+          "503": {
+            "description": "数据库繁忙，保留原请求确认"
+          }
+        }
+      }
+    },
+    "/menus/tree": {
+      "get": {
+        "description": "menu:read；完整管理列表（平铺），包含停用节点；导航树由 /auth/access 返回",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；管理写重放返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Menu"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "格式、范围或树结构错误"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无能力、越权或受保护身份"
+          },
+          "404": {
+            "description": "资源不存在"
+          },
+          "409": {
+            "description": "版本、幂等键或编码冲突"
+          },
+          "503": {
+            "description": "数据库繁忙，保留原请求确认"
+          }
+        }
+      }
+    },
+    "/menus/route-options": {
+      "get": {
+        "description": "menu:read；代码注册的 route_id→读取能力和图标键允许列表",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；管理写重放返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    "icon_keys": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "icon_keys"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "格式、范围或树结构错误"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无能力、越权或受保护身份"
+          },
+          "404": {
+            "description": "资源不存在"
+          },
+          "409": {
+            "description": "版本、幂等键或编码冲突"
+          },
+          "503": {
+            "description": "数据库繁忙，保留原请求确认"
+          }
+        }
+      }
+    },
+    "/users": {
+      "get": {
+        "description": "user:read；分页筛选，用户不包含已删除账号",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "in": "query",
+            "name": "keyword",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；管理写重放返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/User"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "page_size": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "page",
+                    "page_size"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "格式、范围或树结构错误"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无能力、越权或受保护身份"
+          },
+          "404": {
+            "description": "资源不存在"
+          },
+          "409": {
+            "description": "版本、幂等键或编码冲突"
+          },
+          "503": {
+            "description": "数据库繁忙，保留原请求确认"
+          }
+        }
+      },
+      "post": {
+        "description": "user:create；创建独立资源；创建用户不隐式授予角色",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；管理写重放返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "格式、范围或树结构错误"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无能力、越权或受保护身份"
+          },
+          "404": {
+            "description": "资源不存在"
+          },
+          "409": {
+            "description": "版本、幂等键或编码冲突"
+          },
+          "503": {
+            "description": "数据库繁忙，保留原请求确认"
+          }
+        }
+      }
+    },
+    "/users/{id}": {
+      "get": {
+        "description": "user:read；详情",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；管理写重放返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "格式、范围或树结构错误"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无能力、越权或受保护身份"
+          },
+          "404": {
+            "description": "资源不存在"
+          },
+          "409": {
+            "description": "版本、幂等键或编码冲突"
+          },
+          "503": {
+            "description": "数据库繁忙，保留原请求确认"
+          }
+        }
+      },
+      "put": {
+        "description": "user:update；完整替换基本资料；编码/账号不可变，必须提交当前 version",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；管理写重放返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "格式、范围或树结构错误"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无能力、越权或受保护身份"
+          },
+          "404": {
+            "description": "资源不存在"
+          },
+          "409": {
+            "description": "版本、幂等键或编码冲突"
+          },
+          "503": {
+            "description": "数据库繁忙，保留原请求确认"
+          }
+        }
+      },
+      "delete": {
+        "description": "user:delete；逻辑删除，禁止修改超级管理员；body 必须携带 request_id/version",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Change"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；管理写重放返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "格式、范围或树结构错误"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无能力、越权或受保护身份"
+          },
+          "404": {
+            "description": "资源不存在"
+          },
+          "409": {
+            "description": "版本、幂等键或编码冲突"
+          },
+          "503": {
+            "description": "数据库繁忙，保留原请求确认"
+          }
+        }
+      }
+    },
+    "/users/{id}/status": {
+      "put": {
+        "description": "user:status；版本校验后更新状态，停用/删除用户撤销全部会话；受保护节点不可停用",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；管理写重放返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "格式、范围或树结构错误"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无能力、越权或受保护身份"
+          },
+          "404": {
+            "description": "资源不存在"
+          },
+          "409": {
+            "description": "版本、幂等键或编码冲突"
+          },
+          "503": {
+            "description": "数据库繁忙，保留原请求确认"
+          }
+        }
+      }
+    },
+    "/roles": {
+      "get": {
+        "description": "role:read；分页筛选，用户不包含已删除账号",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "in": "query",
+            "name": "keyword",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；管理写重放返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Role"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "page_size": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "page",
+                    "page_size"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "格式、范围或树结构错误"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无能力、越权或受保护身份"
+          },
+          "404": {
+            "description": "资源不存在"
+          },
+          "409": {
+            "description": "版本、幂等键或编码冲突"
+          },
+          "503": {
+            "description": "数据库繁忙，保留原请求确认"
+          }
+        }
+      },
+      "post": {
+        "description": "role:write；创建独立资源；创建用户不隐式授予角色",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；管理写重放返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "格式、范围或树结构错误"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无能力、越权或受保护身份"
+          },
+          "404": {
+            "description": "资源不存在"
+          },
+          "409": {
+            "description": "版本、幂等键或编码冲突"
+          },
+          "503": {
+            "description": "数据库繁忙，保留原请求确认"
+          }
+        }
+      }
+    },
+    "/roles/{id}": {
+      "get": {
+        "description": "role:read；详情",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；管理写重放返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Role"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "格式、范围或树结构错误"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无能力、越权或受保护身份"
+          },
+          "404": {
+            "description": "资源不存在"
+          },
+          "409": {
+            "description": "版本、幂等键或编码冲突"
+          },
+          "503": {
+            "description": "数据库繁忙，保留原请求确认"
+          }
+        }
+      },
+      "put": {
+        "description": "role:write；完整替换基本资料；编码/账号不可变，必须提交当前 version",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；管理写重放返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "格式、范围或树结构错误"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无能力、越权或受保护身份"
+          },
+          "404": {
+            "description": "资源不存在"
+          },
+          "409": {
+            "description": "版本、幂等键或编码冲突"
+          },
+          "503": {
+            "description": "数据库繁忙，保留原请求确认"
+          }
+        }
+      }
+    },
+    "/roles/{id}/status": {
+      "put": {
+        "description": "role:status；版本校验后更新状态，停用/删除用户撤销全部会话；受保护节点不可停用",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；管理写重放返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "格式、范围或树结构错误"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无能力、越权或受保护身份"
+          },
+          "404": {
+            "description": "资源不存在"
+          },
+          "409": {
+            "description": "版本、幂等键或编码冲突"
+          },
+          "503": {
+            "description": "数据库繁忙，保留原请求确认"
+          }
+        }
+      }
+    },
+    "/menus": {
+      "post": {
+        "description": "menu:write；创建独立资源；创建用户不隐式授予角色",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MenuInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；管理写重放返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "格式、范围或树结构错误"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无能力、越权或受保护身份"
+          },
+          "404": {
+            "description": "资源不存在"
+          },
+          "409": {
+            "description": "版本、幂等键或编码冲突"
+          },
+          "503": {
+            "description": "数据库繁忙，保留原请求确认"
+          }
+        }
+      }
+    },
+    "/menus/{id}": {
+      "put": {
+        "description": "menu:write；完整替换基本资料；编码/账号不可变，必须提交当前 version",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MenuInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；管理写重放返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "格式、范围或树结构错误"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无能力、越权或受保护身份"
+          },
+          "404": {
+            "description": "资源不存在"
+          },
+          "409": {
+            "description": "版本、幂等键或编码冲突"
+          },
+          "503": {
+            "description": "数据库繁忙，保留原请求确认"
+          }
+        }
+      }
+    },
+    "/menus/{id}/status": {
+      "put": {
+        "description": "menu:status；版本校验后更新状态，停用/删除用户撤销全部会话；受保护节点不可停用",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；管理写重放返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "格式、范围或树结构错误"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无能力、越权或受保护身份"
+          },
+          "404": {
+            "description": "资源不存在"
+          },
+          "409": {
+            "description": "版本、幂等键或编码冲突"
+          },
+          "503": {
+            "description": "数据库繁忙，保留原请求确认"
+          }
+        }
+      }
+    },
+    "/users/{id}/roles": {
+      "put": {
+        "description": "仅超级管理员；完整替换角色 ID 集合，空集合撤销全部角色；版本属于用户",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RolesInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；管理写重放返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "格式、范围或树结构错误"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无能力、越权或受保护身份"
+          },
+          "404": {
+            "description": "资源不存在"
+          },
+          "409": {
+            "description": "版本、幂等键或编码冲突"
+          },
+          "503": {
+            "description": "数据库繁忙，保留原请求确认"
+          }
+        }
+      }
+    },
+    "/users/{id}/password-resets": {
+      "post": {
+        "description": "user:reset-password；重置普通账号密码并撤销全部会话；不记录密码明文",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；管理写重放返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "格式、范围或树结构错误"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无能力、越权或受保护身份"
+          },
+          "404": {
+            "description": "资源不存在"
+          },
+          "409": {
+            "description": "版本、幂等键或编码冲突"
+          },
+          "503": {
+            "description": "数据库繁忙，保留原请求确认"
+          }
+        }
+      }
+    },
+    "/roles/{id}/permissions": {
+      "get": {
+        "description": "role:read；同一快照读取角色 version 和显式权限",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；管理写重放返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "version": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    "permissions": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Grant"
+                      }
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "permissions"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "格式、范围或树结构错误"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无能力、越权或受保护身份"
+          },
+          "404": {
+            "description": "资源不存在"
+          },
+          "409": {
+            "description": "版本、幂等键或编码冲突"
+          },
+          "503": {
+            "description": "数据库繁忙，保留原请求确认"
+          }
+        }
+      },
+      "put": {
+        "description": "仅超级管理员；完整替换能力集合，遗漏即撤销；own/all 按单一能力合并",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PermissionsInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；管理写重放返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "格式、范围或树结构错误"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无能力、越权或受保护身份"
+          },
+          "404": {
+            "description": "资源不存在"
+          },
+          "409": {
+            "description": "版本、幂等键或编码冲突"
+          },
+          "503": {
+            "description": "数据库繁忙，保留原请求确认"
+          }
+        }
+      }
+    },
+    "/roles/{id}/users": {
+      "get": {
+        "description": "role:read；角色成员分页",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "in": "query",
+            "name": "keyword",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；管理写重放返回首次结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/User"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "page_size": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "page",
+                    "page_size"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "格式、范围或树结构错误"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无能力、越权或受保护身份"
+          },
+          "404": {
+            "description": "资源不存在"
+          },
+          "409": {
+            "description": "版本、幂等键或编码冲突"
+          },
+          "503": {
+            "description": "数据库繁忙，保留原请求确认"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Change": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "request_id",
+          "version"
+        ]
+      },
+      "Result": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "version"
+        ]
+      },
+      "RoleSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "User": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "username": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "is_super_admin": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "disabled"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoleSummary"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "display_name",
+          "is_super_admin",
+          "status",
+          "version",
+          "roles"
+        ]
+      },
+      "SessionUser": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "username": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "is_super_admin": {
+            "type": "boolean"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoleSummary"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "display_name",
+          "is_super_admin",
+          "roles"
+        ]
+      },
+      "Role": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "description",
+          "status",
+          "version"
+        ]
+      },
+      "Grant": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "",
+              "own",
+              "all"
+            ],
+            "description": "仅 order:read/order:cancel 允许 own/all；其他能力必须为空字符串"
+          }
+        },
+        "required": [
+          "code",
+          "scope"
+        ]
+      },
+      "Menu": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "parent_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "nullable": true
+          },
+          "code": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "module",
+              "directory",
+              "page"
+            ]
+          },
+          "name_zh": {
+            "type": "string"
+          },
+          "name_en": {
+            "type": "string"
+          },
+          "icon_key": {
+            "type": "string"
+          },
+          "route_id": {
+            "type": "string"
+          },
+          "sort": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "protected": {
+            "type": "boolean"
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Menu"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "parent_id",
+          "code",
+          "type",
+          "name_zh",
+          "name_en",
+          "icon_key",
+          "route_id",
+          "sort",
+          "status",
+          "version",
+          "protected",
+          "children"
+        ]
+      },
+      "Permission": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "route_id": {
+            "type": "string"
+          },
+          "scoped": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "route_id",
+          "scoped"
+        ]
+      },
+      "PermissionNode": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name_zh": {
+            "type": "string"
+          },
+          "name_en": {
+            "type": "string"
+          },
+          "permission": {
+            "type": "string"
+          },
+          "scoped": {
+            "type": "boolean"
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PermissionNode"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "name_zh",
+          "name_en",
+          "permission",
+          "scoped",
+          "children"
+        ]
+      },
+      "Access": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "access_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "navigation_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "is_super_admin": {
+            "type": "boolean"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "data_scopes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "route_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "navigation": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Menu"
+            }
+          }
+        },
+        "required": [
+          "access_revision",
+          "navigation_revision",
+          "is_super_admin",
+          "permissions",
+          "data_scopes",
+          "route_ids",
+          "navigation"
+        ]
+      },
+      "UserInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "username": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "最多 64 字节，编辑时不可变"
+          },
+          "display_name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "description": "创建必填 8 至 72 字节，编辑不得提交"
+          }
+        },
+        "required": [
+          "request_id",
+          "username",
+          "display_name"
+        ]
+      },
+      "RoleInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "request_id",
+          "code",
+          "name",
+          "description"
+        ]
+      },
+      "RolesInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "role_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "maxItems": 100,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "request_id",
+          "version",
+          "role_ids"
+        ]
+      },
+      "PermissionsInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Grant"
+            }
+          }
+        },
+        "required": [
+          "request_id",
+          "version",
+          "permissions"
+        ]
+      },
+      "PasswordInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "description": "8 至 72 字节"
+          }
+        },
+        "required": [
+          "request_id",
+          "version",
+          "password"
+        ]
+      },
+      "StatusInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive",
+              "disabled"
+            ],
+            "description": "用户仅 active/disabled，角色和菜单仅 active/inactive"
+          }
+        },
+        "required": [
+          "request_id",
+          "version",
+          "status"
+        ]
+      },
+      "MenuInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "parent_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "nullable": true
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "module",
+              "directory",
+              "page"
+            ]
+          },
+          "name_zh": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "name_en": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "icon_key": {
+            "type": "string"
+          },
+          "route_id": {
+            "type": "string"
+          },
+          "sort": {
+            "type": "integer",
+            "minimum": -100000,
+            "maximum": 100000
+          }
+        },
+        "required": [
+          "request_id",
+          "parent_id",
+          "code",
+          "type",
+          "name_zh",
+          "name_en",
+          "icon_key",
+          "route_id",
+          "sort"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "liteoms_session"
+      }
+    }
+  }
+}

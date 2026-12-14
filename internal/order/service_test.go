@@ -26,7 +26,7 @@ func recipient() Recipient {
 
 // actor 根据测试用户生成可信身份，系统身份由专用构造器创建。
 func actor(id uint64, role string) identity.Actor {
-	return identity.User(auth.User{ID: id, Role: role})
+	return identity.User(auth.User{ID: id, Grants: testutil.Grants(role == "admin")})
 }
 
 // createInput 构造手工订单，不允许传入成交价格。

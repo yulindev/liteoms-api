@@ -85,7 +85,8 @@ func TestManualOrderJourneyHTTP(t *testing.T) {
 	productPath := fmt.Sprintf("/products/%d", productID)
 	request("编辑商品", "PUT", productPath, map[string]any{"product_code": "J-P", "name": "新商品名", "description": "已编辑", "sku_code": "J-SKU", "price": 300}, admin, 200)
 	request("上架商品", "PUT", productPath+"/status", map[string]string{"status": "active"}, admin, 200)
-	skuResponse := request("查询 SKU", "GET", productPath+"/skus", nil, operator, 200)
+	// 下单选项使用用途授权接口，不要求业务员拥有商品维护页面权限。
+	skuResponse := request("查询 SKU", "GET", "/lookups/skus?keyword=J-SKU", nil, operator, 200)
 	var skuPage struct {
 		Items []struct {
 			ID uint64 `json:"id"`

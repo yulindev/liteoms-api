@@ -120,7 +120,7 @@ func TestDictionaryTransactions(t *testing.T) {
 	if err != nil || len(snap.Types) != 3 || !dictionary.MatchesETag(tag, tag) {
 		t.Fatal(snap, tag, err)
 	}
-	user := identity.User(auth.User{ID: 2, Role: "operator"})
+	user := identity.User(auth.User{ID: 2, Grants: testutil.Grants(false)})
 	created, err := (order.Service{DB: db}).CreateManual(ctx, user, order.CreateInput{RequestID: "order", WarehouseID: 1, Recipient: order.Recipient{Name: "演示", Phone: "000000", AddressLine: "虚构地址"}, Items: []order.LineInput{{SKUID: 1, Quantity: 1}}})
 	if err != nil {
 		t.Fatal(err)

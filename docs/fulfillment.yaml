@@ -1284,6 +1284,13 @@
             "maximum": 100
             "minimum": 1
             "type": "integer"
+        - "in": "query"
+          "name": "keyword"
+          "description": "仓库名称或编码字面包含匹配，首尾空格忽略"
+          "schema": {"type": "string", "maxLength": 200}
+        - "in": "query"
+          "name": "status"
+          "schema": {"type": "string", "enum": ["active", "inactive"]}
       "responses":
         "200":
           "content":

@@ -41,7 +41,7 @@ func TestConsistencyDetectsFulfillmentFaults(t *testing.T) {
 		t.Run(entry.code, func(t *testing.T) {
 			db := testutil.Database(t)
 			ctx := context.Background()
-			actor := identity.User(auth.User{ID: 1, Role: "admin"})
+			actor := identity.User(auth.User{ID: 1, Grants: testutil.Grants(true)})
 			service := order.Service{DB: db}
 			created, err := service.CreateManual(ctx, actor, order.CreateInput{RequestID: "check-create", WarehouseID: 1, Recipient: order.Recipient{Name: "虚构人", Phone: "000-000", AddressLine: "虚构地址"}, Items: []order.LineInput{{SKUID: 1, Quantity: 2}}})
 			if err != nil {
