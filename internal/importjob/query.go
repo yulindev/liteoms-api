@@ -67,7 +67,7 @@ type Action struct {
 	CreatedAt       string  `json:"created_at"`
 }
 
-// ItemDetail 仅管理员可查，历史分页入口用于读取超过摘要条数的记录。
+// ItemDetail 由具备导入查询能力的调用方读取，历史分页入口用于读取超过摘要条数的记录。
 type ItemDetail struct {
 	ItemView
 	Observed json.RawMessage `json:"observed_payload"`

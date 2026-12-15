@@ -171,7 +171,7 @@ func (s QueryService) Events(ctx context.Context, actor identity.Actor, id uint6
 	return out, err
 }
 
-// ReservationView 只展示当前权限范围内的占用，管理员看全部，操作员看自己的手工单。
+// ReservationView 只展示当前权限范围内的占用，按订单查询能力的 own/all 范围过滤。
 type ReservationView struct {
 	ID          uint64 `json:"id"`
 	OrderID     uint64 `json:"order_id"`

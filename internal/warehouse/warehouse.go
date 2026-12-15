@@ -20,7 +20,7 @@ type Item struct {
 	IsDefault bool   `json:"is_default"` // 是否为唯一默认仓库
 }
 
-// Register 注册仓库查询和管理员维护接口。
+// Register 注册按具体能力授权的仓库查询和维护接口。
 func (h Handler) Register(r *gin.Engine, a auth.Handler) {
 	g := r.Group("/warehouses", a.Authenticate())
 	g.GET("", auth.Require("warehouse:read"), h.list)

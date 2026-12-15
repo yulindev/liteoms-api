@@ -16,7 +16,7 @@ type Page[T any] struct {
 	PageSize int   `json:"page_size"`
 }
 
-// QueryService 只供已授权的渠道管理员入口使用，原始快照不向操作员开放。
+// QueryService 供具有对应渠道读取能力的入口使用，原始快照按服务端能力检查。
 type QueryService struct{ DB *sql.DB }
 
 // Preview 是重新解析确认页的数据，Hash 绑定刚读取的配置而不保存新版本。

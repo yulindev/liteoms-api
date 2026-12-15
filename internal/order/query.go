@@ -16,7 +16,7 @@ type Page[T any] struct {
 	PageSize int   `json:"page_size"`
 }
 
-// Query 只承载受支持的筛选，CreatedBy 仅管理员可使用；时间为左闭右开区间。
+// Query 只承载受支持的筛选，CreatedBy 仅订单查询范围为全部时可使用；时间为左闭右开区间。
 type Query struct {
 	View                                          string // View 按剩余预留及已发货数量筛选待办。
 	Page, PageSize                                int
@@ -101,7 +101,7 @@ func (s QueryService) List(ctx context.Context, actor identity.Actor, q Query) (
 		return out, apiutil.Invalid
 	}
 	if !actor.Grants.All("order:read") && q.CreatedBy != 0 {
-		return out, &apiutil.Error{Status: 403, Code: "forbidden", Message: "仅管理员可按创建人筛选"}
+		return out, &apiutil.Error{Status: 403, Code: "forbidden", Message: "仅拥有全部订单查询范围时可按创建人筛选"}
 	}
 	where := " WHERE (?=TRUE OR (o.source_type='manual' AND o.created_by=?)) AND (?='' OR o.lifecycle=?) AND (?='' OR o.source_type=?) AND (?='' OR o.order_no=?) AND LOCATE(?,o.customer_reference)>0 AND (?=0 OR o.warehouse_id=?) AND (?=0 OR o.created_by=?) AND (? IS NULL OR o.created_at>=?) AND (? IS NULL OR o.created_at<?) AND (?=0 OR EXISTS(SELECT 1 FROM external_orders e WHERE e.order_id=o.id AND e.store_id=?))"
 	if !ValidWorkView(q.View) {

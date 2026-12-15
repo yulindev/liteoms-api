@@ -11,7 +11,7 @@ import (
 	"net/http"
 )
 
-// Handler 所有导入操作仅管理员开放，后台执行不暴露为可被客户端调用的接口。
+// Handler 导入操作按具体能力授权，后台执行不暴露为客户端接口。
 type Handler struct{ DB *sql.DB }
 
 // Register 注册任务、异常列表、审计和有幂等保护的人工恢复操作。

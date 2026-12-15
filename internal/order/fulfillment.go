@@ -20,7 +20,7 @@ func (s Service) Fulfill(ctx context.Context, actor identity.Actor, id uint64, k
 		permission = "order:ship"
 	}
 	if !actor.Can(permission) {
-		return MutationResult{}, &apiutil.Error{Status: 403, Code: "forbidden", Message: "仅管理员可发货"}
+		return MutationResult{}, &apiutil.Error{Status: 403, Code: "forbidden", Message: "没有执行此订单操作的权限"}
 	}
 	input, err := normalizeFulfillment(input, kind)
 	if err != nil {
