@@ -290,6 +290,28 @@ paths:
     $ref: './access.yaml#/paths/~1roles~1{id}~1permissions'
   /roles/{id}/users:
     $ref: './access.yaml#/paths/~1roles~1{id}~1users'
+  /lookups/warehouses/{id}:
+    get:
+      summary: 按 ID 回显已选仓库
+      description: 复用仓库选项读取权限，允许返回停用仓；不代替写入时的启用状态与业务授权校验。
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: integer, minimum: 1, maximum: 9007199254740991}
+      responses:
+        '200':
+          description: 仓库名称、编码、状态与默认标记
+          content:
+            application/json:
+              schema:
+                $ref: './fulfillment.yaml#/components/schemas/Warehouse'
+        '400': {description: 非法 ID}
+        '401': {description: 未登录}
+        '403': {description: 缺少选项读取能力}
+        '404': {description: 仓库不存在}
   /lookups/warehouses:
     get:
       description: 按用例能力开放的只读选项，不授予维护页面访问；权限矩阵见 access-design.md
