@@ -55,7 +55,7 @@ func inventoryDB(t *testing.T) *sql.DB {
 	}
 	t.Cleanup(func() { db.Close() })
 	db.SetMaxOpenConns(16)
-	for _, file := range []string{"000002_identity_access.up.sql", "000003_products.up.sql", "000004_inventory.up.sql", "000005_orders.up.sql", "000006_channels.up.sql", "000007_dictionaries.up.sql"} {
+	for _, file := range []string{"000001_identity_access.up.sql", "000002_dictionaries.up.sql", "000003_products.up.sql", "000004_warehouses.up.sql", "000005_inventory.up.sql", "000006_orders.up.sql", "000007_channels_imports.up.sql"} {
 		data, err := os.ReadFile("../../migrations/" + file)
 		if err != nil {
 			t.Fatal(err)

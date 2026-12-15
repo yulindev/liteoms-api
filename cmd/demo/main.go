@@ -1,4 +1,4 @@
-// demo 在明确限定的本地演示库重建业务表并生成样例，保留用户及会话。
+// demo 在明确限定的本地演示库重建业务表并生成样例，保留身份授权、会话和字典配置。
 package main
 
 import (
@@ -22,7 +22,7 @@ import (
 
 // main 要求显式 -reset，仅接受 127.0.0.1:3306/liteoms_dev，禁止通用数据库删除。
 func main() {
-	reset := flag.Bool("reset", false, "清空本地商品、仓库、库存和订单并重建演示数据；保留账号")
+	reset := flag.Bool("reset", false, "清空本地商品、仓库、库存和订单并重建演示数据；保留身份授权及字典配置")
 	flag.Parse()
 	cfg, err := config.Load()
 	if err != nil {
@@ -50,7 +50,7 @@ func main() {
 		log.Fatal("无法读取管理员能力")
 	}
 	// 先核对迁移源存在，避免文件缺失时开始破坏性操作。
-	migrations := []string{"000003_products.up.sql", "000004_inventory.up.sql", "000005_orders.up.sql", "000006_channels.up.sql", "000007_dictionaries.up.sql"}
+	migrations := []string{"000003_products.up.sql", "000004_warehouses.up.sql", "000005_inventory.up.sql", "000006_orders.up.sql", "000007_channels_imports.up.sql"}
 	contents := make([]string, 0, len(migrations))
 	for _, name := range migrations {
 		data, e := os.ReadFile(filepath.Join("migrations", name))
@@ -69,7 +69,7 @@ func main() {
 	if err != nil || len(issues) > 0 {
 		log.Fatal("一致性检查失败：", issues, err)
 	}
-	fmt.Printf("本地业务库已重建，迁移版本 %d；已保留账号，生成两个仓库、多 SKU、模拟店铺映射、补货流水和部分发货订单；一致性检查通过。\n", database.ExpectedSchemaVersion)
+	fmt.Printf("本地业务库已重建，迁移版本 %d；已保留身份授权及字典配置，生成两个仓库、多 SKU、模拟店铺映射、补货流水和部分发货订单；一致性检查通过。\n", database.ExpectedSchemaVersion)
 }
 
 // rebuild 按依赖顺序删除已授权的演示业务表；MySQL DDL 不可整体回滚，执行期间服务应停止。
@@ -77,7 +77,7 @@ func rebuild(ctx context.Context, db *sql.DB, contents []string) error {
 	if _, err := db.ExecContext(ctx, "UPDATE schema_migrations SET dirty=1"); err != nil {
 		return err
 	}
-	// 旧版库存流水没有 shipment 外键，先探测而不是忽略任意 SQL 错误。
+	// 重建失败可能只完成部分 DDL，探测外键是否仍存在后再解除引用。
 	var foreignKey int
 	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='inventory_movements' AND CONSTRAINT_NAME='movements_shipment_fk'").Scan(&foreignKey); err != nil {
 		return err
@@ -97,7 +97,7 @@ func rebuild(ctx context.Context, db *sql.DB, contents []string) error {
 			return err
 		}
 	}
-	tables := []string{"dictionary_audit_logs", "dictionary_requests", "dictionary_items", "dictionary_types", "dictionary_state", "import_actions", "import_requests", "import_attempts", "import_job_items", "import_jobs", "external_order_resolutions", "external_orders", "channel_sku_mappings", "channel_stores", "order_requests", "order_events", "reservation_events", "order_cancellation_items", "order_cancellations", "order_recipients", "shipment_items", "shipments", "inventory_reservations", "order_items", "orders", "inventory_requests", "inventory_movements", "inventory", "warehouse_settings", "warehouses", "product_skus", "products"}
+	tables := []string{"import_actions", "import_requests", "import_attempts", "import_job_items", "import_jobs", "external_order_resolutions", "external_orders", "channel_sku_mappings", "channel_stores", "order_requests", "order_events", "reservation_events", "order_cancellation_items", "order_cancellations", "order_recipients", "shipment_items", "shipments", "inventory_reservations", "order_items", "orders", "inventory_requests", "inventory_movements", "inventory", "warehouse_settings", "warehouses", "product_skus", "products"}
 	for _, table := range tables {
 		if _, err := db.ExecContext(ctx, "DROP TABLE IF EXISTS "+table); err != nil {
 			return err

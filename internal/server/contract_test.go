@@ -12,7 +12,7 @@ import (
 func TestOpenAPIReferences(t *testing.T) {
 	documents := map[string]map[string]any{}
 	for _, name := range []string{"openapi.yaml", "inventory.yaml", "fulfillment.yaml", "channels.yaml", "dictionary.yaml", "access.yaml"} {
-		data, err := os.ReadFile(filepath.Join("../../docs", name))
+		data, err := os.ReadFile(filepath.Join("../../docs/api", name))
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -1,5 +1,8 @@
+-- 000001_identity_access up：按依赖顺序建立本模块结构。
+
 -- 身份与权限初始基线：用户、会话、角色、能力、菜单、幂等和审计。
--- 仅用于空库初始化，旧演示库需按 README 重新初始化，不能直接替换版本号。
+-- 空库初始化账号结构和能力目录，管理员凭据由独立初始化命令提供。
+-- 账号身份与安全状态。
 CREATE TABLE users (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     username VARCHAR(64) NOT NULL,
@@ -15,6 +18,7 @@ CREATE TABLE users (
     UNIQUE KEY users_super_admin_slot_unique (super_admin_slot)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- 服务端会话及账号撤销关联。
 CREATE TABLE sessions (
     token_hash BINARY(32) NOT NULL PRIMARY KEY,
     user_id BIGINT UNSIGNED NOT NULL,
@@ -25,12 +29,14 @@ CREATE TABLE sessions (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- 授权关系、菜单及管理操作记录。
+-- 授权与导航修订号。
 CREATE TABLE access_state (
     id TINYINT NOT NULL PRIMARY KEY,
     authorization_revision BIGINT UNSIGNED NOT NULL DEFAULT 1,
     navigation_revision BIGINT UNSIGNED NOT NULL DEFAULT 1
 ) ENGINE=InnoDB;
 INSERT INTO access_state(id) VALUES(1);
+-- 角色资料。
 CREATE TABLE roles (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     code VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
@@ -42,12 +48,14 @@ CREATE TABLE roles (
     updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
     CONSTRAINT roles_status CHECK(status IN ('active','inactive'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- 代码能力目录。
 CREATE TABLE permissions (
     code VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
     name VARCHAR(100) NOT NULL,
     route_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     scoped BOOLEAN NOT NULL DEFAULT FALSE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- 角色能力及逐能力数据范围。
 CREATE TABLE role_permissions (
     role_id BIGINT UNSIGNED NOT NULL,
     permission_code VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -57,6 +65,7 @@ CREATE TABLE role_permissions (
     FOREIGN KEY(permission_code) REFERENCES permissions(code),
     CONSTRAINT role_permissions_scope CHECK(data_scope IN ('','own','all'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- 用户多角色分配。
 CREATE TABLE user_roles (
     user_id BIGINT UNSIGNED NOT NULL,
     role_id BIGINT UNSIGNED NOT NULL,
@@ -65,6 +74,7 @@ CREATE TABLE user_roles (
     FOREIGN KEY(user_id) REFERENCES users(id),
     FOREIGN KEY(role_id) REFERENCES roles(id)
 ) ENGINE=InnoDB;
+-- 导航树与稳定 route_id。
 CREATE TABLE menus (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     parent_id BIGINT UNSIGNED NULL,
@@ -82,6 +92,7 @@ CREATE TABLE menus (
     CONSTRAINT menus_type CHECK(type IN ('module','directory','page')),
     CONSTRAINT menus_status CHECK(status IN ('active','inactive'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- 管理写幂等结果及摘要。
 CREATE TABLE access_requests (
     user_id BIGINT UNSIGNED NOT NULL,
     request_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -92,6 +103,7 @@ CREATE TABLE access_requests (
     PRIMARY KEY(user_id,request_id),
     FOREIGN KEY(user_id) REFERENCES users(id)
 ) ENGINE=InnoDB;
+-- 管理变更前后审计。
 CREATE TABLE access_audit_logs (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     operator_id BIGINT UNSIGNED NOT NULL,

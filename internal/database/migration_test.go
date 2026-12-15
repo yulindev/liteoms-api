@@ -43,7 +43,7 @@ func TestMigrationRoundTrip(t *testing.T) {
 	if err = database.CheckSchema(context.Background(), db); err != nil {
 		t.Fatal(err)
 	}
-	// 授权目录和角色随 2 号迁移初始化，用户账号仍由初始化命令或用户管理创建。
+	// 授权目录和角色随身份授权迁移初始化，用户账号仍由初始化命令或用户管理创建。
 	for _, check := range []struct {
 		query string
 		want  int

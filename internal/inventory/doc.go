@@ -1,8 +1,8 @@
 // Package inventory 管理多仓 SKU 库存，数量单位为整数件。
 //
-// 完整学习说明见仓库 docs/inventory-design.md，包含分层图、事务流程图、
+// 完整学习说明见仓库 docs/design/inventory-design.md，包含分层图、事务流程图、
 // 幂等并发时序、数据模型、具体操作示例及测试阅读路线。
-// 本文件保留包级概览；详细设计集中在文档中维护，接口字段以 docs/inventory.yaml 为准。
+// 本文件保留包级概览；详细设计集中在文档中维护，接口字段以 docs/api/inventory.yaml 为准。
 //
 // 阅读顺序：
 //   - handler.go、write_handler.go：接收请求、检查传输格式、返回状态码。
@@ -22,7 +22,7 @@
 // 请求占用、库存和流水属于同一个事务，失败时回滚，不留下部分业务写入。
 //
 // 事务集成测试使用独立临时 MySQL 数据库；需要设置 LITEOMS_TEST_DSN。
-// 纯规则测试不需要数据库。订单预留、释放和出库接收调用方事务，参见 fulfillment.go 和 docs/fulfillment-design.md。
+// 纯规则测试不需要数据库。订单预留、释放和出库接收调用方事务，参见 fulfillment.go 和 docs/design/fulfillment-design.md。
 //
 // 测试阅读入口：
 //   - operation_test.go：补货加法、溢出、盘点版本及预留下限。

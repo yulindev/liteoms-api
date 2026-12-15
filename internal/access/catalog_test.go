@@ -10,7 +10,7 @@ import (
 
 // TestCatalogMigration 验证代码能力目录与身份与权限初始迁移种子一致，避免可选能力无法授权。
 func TestCatalogMigration(t *testing.T) {
-	data, err := os.ReadFile("../../migrations/000002_identity_access.up.sql")
+	data, err := os.ReadFile("../../migrations/000001_identity_access.up.sql")
 	if err != nil {
 		t.Fatal(err)
 	}

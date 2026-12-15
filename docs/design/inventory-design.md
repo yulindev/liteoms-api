@@ -4,11 +4,11 @@
 **库存保存当前数量，流水解释变化，请求记录保证同一次操作不会因重试而重复生效。**
 这三部分在写入时由同一个事务协调。
 
-本文对应当前代码。接口字段以 [库存 OpenAPI](inventory.yaml) 为准；
-安装、配置和迁移命令见 [README](../README.md)。图使用 Mermaid，
+本文对应当前代码。接口字段以 [库存 OpenAPI](../api/inventory.yaml) 为准；
+安装、配置和迁移命令见 [README](../../README.md)。图使用 Mermaid，
 支持 Mermaid 的 Markdown 查看器可直接显示，不支持时仍可阅读旁边的说明。
 
-## 1 从一个实际问题开始
+## 1. 从一个实际问题开始
 
 假设保温杯的默认规格 SKU 有 10 件库存，管理员补货 5 件：
 
@@ -31,7 +31,7 @@
 - `request_id`：确定是哪一次用户操作，重试必须沿用。
 - `version`：确定盘点页面看到的是哪一版库存，防止旧页面覆盖新数据。
 
-## 2 三层代码分别解决什么问题
+## 2. 三层代码分别解决什么问题
 
 ```mermaid
 flowchart TD
@@ -47,17 +47,17 @@ flowchart TD
 
 | 职责 | 文件 | 阅读时关注 |
 | --- | --- | --- |
-| 模块导航 | [doc.go](../internal/inventory/doc.go) | 包的用途和阅读入口 |
-| 路由与查询适配 | [handler.go](../internal/inventory/handler.go) | HTTP 参数如何转换、错误如何返回 |
-| 写请求适配 | [write_handler.go](../internal/inventory/write_handler.go) | 缺失字段、登录用户、请求命令 |
-| 查询服务 | [query_service.go](../internal/inventory/query_service.go) | 分页范围、筛选长度、可用量计算 |
-| 写服务 | [service.go](../internal/inventory/service.go) | `execute` 的完整事务和重放分支 |
-| 输入校验 | [command.go](../internal/inventory/command.go) | 不访问数据库也能判断的规则 |
-| 动态数量规则 | [operation.go](../internal/inventory/operation.go) | 必须拿到最新库存后才能判断的规则 |
-| 查询仓储 | [query_repository.go](../internal/inventory/query_repository.go) | 参数化 SQL、字面筛选和分页 |
-| 写仓储 | [repository.go](../internal/inventory/repository.go) | 行锁与各项写入 |
-| 幂等协议 | [request_digest.go](../internal/inventory/request_digest.go) | 唯一采用的固定 V2 摘要 |
-| 查询类型 | [query_model.go](../internal/inventory/query_model.go) | 明确字段和泛型分页结果 |
+| 模块导航 | [doc.go](../../internal/inventory/doc.go) | 包的用途和阅读入口 |
+| 路由与查询适配 | [handler.go](../../internal/inventory/handler.go) | HTTP 参数如何转换、错误如何返回 |
+| 写请求适配 | [write_handler.go](../../internal/inventory/write_handler.go) | 缺失字段、登录用户、请求命令 |
+| 查询服务 | [query_service.go](../../internal/inventory/query_service.go) | 分页范围、筛选长度、可用量计算 |
+| 写服务 | [service.go](../../internal/inventory/service.go) | `execute` 的完整事务和重放分支 |
+| 输入校验 | [command.go](../../internal/inventory/command.go) | 不访问数据库也能判断的规则 |
+| 动态数量规则 | [operation.go](../../internal/inventory/operation.go) | 必须拿到最新库存后才能判断的规则 |
+| 查询仓储 | [query_repository.go](../../internal/inventory/query_repository.go) | 参数化 SQL、字面筛选和分页 |
+| 写仓储 | [repository.go](../../internal/inventory/repository.go) | 行锁与各项写入 |
+| 幂等协议 | [request_digest.go](../../internal/inventory/request_digest.go) | 唯一采用的固定 V2 摘要 |
+| 查询类型 | [query_model.go](../../internal/inventory/query_model.go) | 明确字段和泛型分页结果 |
 
 这三层是同一个 Go 包内的职责划分，没有额外拆成多个服务或框架。
 服务层目前直接使用 `*sql.DB` 和 `*sql.Tx`，仍会识别 MySQL 重复键；
@@ -66,7 +66,7 @@ flowchart TD
 HTTP 层检查“请求长什么样”，服务层检查“这个操作是否有效”，仓储层负责“如何读写”。
 例如正文没传盘点版本由 HTTP 层拒绝；目标低于当前预留量则在事务中判断。
 
-## 3 三张库存表为什么分开
+## 3. 三张库存表为什么分开
 
 ```mermaid
 erDiagram
@@ -81,7 +81,7 @@ erDiagram
 
 外键保证库存关联合法仓库和 SKU。SKU 通过显式加入仓库创建零库存，商品创建不再初始化库存。
 
-### 当前库存 inventory
+### 3.1 当前库存 inventory
 
 `id` 是库存主键，`UNIQUE(warehouse_id,sku_id)` 限制同仓 SKU 只有一条库存。
 
@@ -95,13 +95,13 @@ erDiagram
 可用库存由服务计算：`available = on_hand - reserved`。不额外存一份可用量，
 可以减少多字段更新不一致的问题。
 
-### 变化流水 inventory_movements
+### 3.2 变化流水 inventory_movements
 
 保存变动类型、前后数量、变化量、操作人、原因和发生时间。
 例如实际库存从 15 盘点为 12，变化量是 `-3`。
 流水是业务事实，普通接口只追加和查询，不提供编辑或删除。
 
-### 请求记录 inventory_requests
+### 3.3 请求记录 inventory_requests
 
 `request_id` 是唯一键，保存请求摘要和首次响应，并可关联流水。
 它不是登录会话，也不代替操作权限。
@@ -109,9 +109,9 @@ erDiagram
 为什么不能只靠流水去重？因为“目标数量等于当前数量”的盘点不生成流水，
 但依然需要保存首次结果，才能在相同请求重试时一致返回。
 
-## 4 补货和盘点的不同语义
+## 4. 补货和盘点的不同语义
 
-### 补货是增加数量
+### 4.1 补货是增加数量
 
 ```http
 POST /inventory/1/receipts
@@ -129,7 +129,7 @@ Content-Type: application/json
 数量必须为正整数，备注可选。服务使用行锁内读到的最新库存做加法；
 客户端不提交库存版本。当前代码使用 `int64` 数量并检查加法溢出。
 
-### 盘点是设定目标实际库存
+### 4.2 盘点是设定目标实际库存
 
 ```http
 POST /inventory/1/adjustments
@@ -153,7 +153,7 @@ Content-Type: application/json
 如果目标与当前数量一致，返回 `changed=false`，保存请求结果，
 不新增流水、不递增库存版本。
 
-## 5 一次新写请求如何执行
+## 5. 一次新写请求如何执行
 
 ```mermaid
 flowchart TD
@@ -181,7 +181,7 @@ flowchart TD
 `defer tx.Rollback()` 释放本次事务的写入和锁。
 库存存在性预检查在事务外；真正写入前仍需通过 `lockStock` 的查询和行锁获取最新状态。
 
-### 事务为什么由服务控制
+### 5.1 事务为什么由服务控制
 
 库存、流水和首次响应必须一起成功。例如库存从 10 改到 15 后，流水插入失败，
 事务回滚后仍应是 10，请求占用也不应留下，原标识可以再次尝试。
@@ -193,7 +193,7 @@ flowchart TD
 但 `Commit` 报错可能代表结果未知，不能仅凭客户端错误就断言库存没有变化。
 此时应使用原请求标识及内容确认或重试。
 
-## 6 行锁和版本号各自防止什么
+## 6. 行锁和版本号各自防止什么
 
 | 机制 | 解决的问题 | 示例 |
 | --- | --- | --- |
@@ -206,7 +206,7 @@ flowchart TD
 
 > 行锁负责“当前并发写入”，版本号负责“用户之前看到的快照”，幂等键负责“是否重复投递同一次操作”。
 
-## 7 幂等重放的关键细节
+## 7. 幂等重放的关键细节
 
 ```mermaid
 sequenceDiagram
@@ -223,13 +223,13 @@ sequenceDiagram
     DB-->>B: 首次结果
 ```
 
-### 为什么先重放，再检查盘点版本
+### 7.1 为什么先重放，再检查盘点版本
 
 首次盘点成功会递增版本。相同请求携带原版本重试时，
 如果先比较版本，会把合法重试误判为冲突。
 当前服务先识别已有请求，匹配后直接返回首次响应，不再执行盘点计算。
 
-### 为什么重复键之后先回滚
+### 7.2 为什么重复键之后先回滚
 
 多个重复请求可能同时持有重复键检查相关的共享锁，再试图升级锁时造成死锁。
 模块曾用真实数据库测试发现这一问题；当前实现先回滚重复请求自己的事务，
@@ -239,7 +239,7 @@ sequenceDiagram
 锁等待超时或死锁仍可能发生，当前接口返回 `inventory_busy`，让调用方沿用原内容重试，
 服务不会自动无限重试。
 
-### 摘要为什么单独定义
+### 7.3 摘要为什么单独定义
 
 摘要绑定请求标识、库存 ID、操作人、操作类型、数量、盘点版本、原因分类编码和文字原因。
 新请求用固定协议 `liteoms.inventory.v2`，字段顺序和 JSON 编码约定被冻结。
@@ -249,7 +249,7 @@ sequenceDiagram
 相同 ID、相同摘要重放；相同 ID、内容不同返回 `409 idempotency_conflict`。
 首次响应是历史结果，不是重试时的最新库存；查看最新数量应重新查询列表。
 
-## 8 查询为什么更简单
+## 8. 查询为什么更简单
 
 查询路径是 `handler → queryService → selectStocks/selectMovements`。
 服务校验分页范围和关键词长度；仓储负责 SQL、`Scan`、`rows.Close()` 和 `rows.Err()`。
@@ -262,7 +262,7 @@ SQL 使用参数绑定。库存按库存 ID 倒序，流水按流水 ID 倒序�
 当前没有用长事务提供查询快照，这是管理列表的取舍。
 存在库存但没有流水返回空数组；库存本身不存在时，流水接口返回 404。
 
-## 9 权限和错误边界
+## 9. 权限和错误边界
 
 登录用户可以查询；管理员可以补货和盘点。
 操作人 ID 来自会话，不允许正文指定。内部调用 `execute` 时，
@@ -280,26 +280,23 @@ SQL 使用参数绑定。库存按库存 ID 倒序，流水按流水 ID 倒序�
 写接口输出安全的 `code` 和 `error`；查询和认证中间件沿用 `error`。
 内部数据库错误不直接返回客户端。
 
-## 10 数据库迁移和当前边界
+## 10. 数据库迁移和当前边界
 
-[第 4 号迁移](../migrations/000004_inventory.up.sql) 创建仓库、默认设置和多仓库存，
-[第 5 号迁移](../migrations/000005_orders.up.sql) 创建订单、预留、发货和事件。
-商品只创建 SKU；显式加入仓库建立零库存，补货登记初始数量。
-旧本地演示库已按新基线重建，不保留单仓请求兼容。
+第 4 号迁移建立仓库基础资料，第 5 号迁移建立库存及流水，第 6 号迁移建立订单预留与履约记录。库存流水直接定义原因编码与名称快照。数据库操作见 [数据库指南](../database.md)。
 
 补货和盘点仍由 execute 管理自身事务；订单通过 fulfillment.go 传入共同事务，完成预留、释放和实际出库。
-发货流水类型为 shipment。部分履约、调拨、退货、自动分仓及幂等记录清理仍属于后续功能。
+发货流水类型为 shipment。部分取消与分批发货已实现；调拨、退货、自动分仓及幂等记录清理属于后续扩展。
 完整状态、数量、锁顺序和演示重建步骤见 [多仓与订单指南](fulfillment-design.md)。
 
-## 11 用测试理解设计
+## 11. 用测试理解设计
 
 | 想理解什么 | 测试入口 |
 | --- | --- |
-| 加法溢出、盘点版本、预留下限 | [operation_test.go](../internal/inventory/operation_test.go) |
-| 直接调用服务仍要校验、摘要协议固定 | [command_test.go](../internal/inventory/command_test.go) |
-| 提交、V2 重放、摘要冲突和并发 | [service_test.go](../internal/inventory/service_test.go) |
-| 登录权限、输入错误及异常脱敏 | [write_handler_test.go](../internal/inventory/write_handler_test.go) |
-| 字面搜索、分页、空列表和可用库存 | [query_test.go](../internal/inventory/query_test.go) |
+| 加法溢出、盘点版本、预留下限 | [operation_test.go](../../internal/inventory/operation_test.go) |
+| 直接调用服务仍要校验、摘要协议固定 | [command_test.go](../../internal/inventory/command_test.go) |
+| 提交、当前摘要协议重放、摘要冲突和并发 | [service_test.go](../../internal/inventory/service_test.go) |
+| 登录权限、输入错误及异常脱敏 | [write_handler_test.go](../../internal/inventory/write_handler_test.go) |
+| 字面搜索、分页、空列表和可用库存 | [query_test.go](../../internal/inventory/query_test.go) |
 
 事务测试通过临时触发器让流水插入失败，再检查库存、流水、请求记录都回滚；
 并发测试分别验证“同一请求重复提交”和“不同请求同时补货”。
@@ -316,5 +313,5 @@ go test ./internal/inventory -count=1 -v
 测试账号需要创建、删除临时数据库及创建触发器的权限。
 测试只删除自身创建的随机命名数据库，不用生产账号或生产环境做学习实验。
 
-建议第一次先读第 1～4 节，再对照 `service.go` 阅读第 5～7 节。
+建议先阅读业务示例、代码分层、库存表和操作语义，再对照 `service.go` 阅读事务、并发与幂等章节。
 最后修改一条测试输入，预测结果后运行测试，能更直接理解每个约束存在的原因。

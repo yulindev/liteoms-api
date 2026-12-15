@@ -1,3 +1,6 @@
+-- 000003_products up：按依赖顺序建立本模块结构。
+
+-- 商品资料。
 CREATE TABLE products (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     product_code VARCHAR(64) NOT NULL,
@@ -10,6 +13,7 @@ CREATE TABLE products (
     UNIQUE KEY products_code_unique (product_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- 全局 SKU，价格单位为分。
 CREATE TABLE product_skus (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     product_id BIGINT UNSIGNED NOT NULL,

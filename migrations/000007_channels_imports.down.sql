@@ -1,3 +1,5 @@
+-- 000007_channels_imports down：逆依赖顺序回滚本模块，同时删除对应数据。
+
 DROP TABLE import_actions;
 DROP TABLE import_requests;
 DROP TABLE import_attempts;

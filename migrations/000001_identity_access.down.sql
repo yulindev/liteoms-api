@@ -1,3 +1,5 @@
+-- 000001_identity_access down：逆依赖顺序回滚本模块，同时删除对应数据。
+
 -- 先回滚 3～7 号业务迁移，再按外键依赖顺序删除身份与权限表。
 DROP TABLE access_audit_logs;
 DROP TABLE access_requests;

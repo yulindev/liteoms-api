@@ -322,7 +322,7 @@ func TestShipmentRollbackAndSnapshot(t *testing.T) {
 // TestMigrationRoundTrip 验证全部新业务迁移反向回滚后可重新建立，不依赖演示历史补丁。
 func TestMigrationRoundTrip(t *testing.T) {
 	db := orderDB(t)
-	for _, file := range []string{"000006_channels.down.sql", "000005_orders.down.sql", "000004_inventory.down.sql", "000003_products.down.sql", "000003_products.up.sql", "000004_inventory.up.sql", "000005_orders.up.sql", "000006_channels.up.sql"} {
+	for _, file := range []string{"000007_channels_imports.down.sql", "000006_orders.down.sql", "000005_inventory.down.sql", "000004_warehouses.down.sql", "000003_products.down.sql", "000003_products.up.sql", "000004_warehouses.up.sql", "000005_inventory.up.sql", "000006_orders.up.sql", "000007_channels_imports.up.sql"} {
 		testutil.Apply(t, db, "../../migrations/"+file)
 	}
 	consistent(t, db)

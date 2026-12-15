@@ -1,16 +1,6 @@
-CREATE TABLE warehouses (
- id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
- code VARCHAR(64) NOT NULL UNIQUE, name VARCHAR(200) NOT NULL,
- status VARCHAR(20) NOT NULL DEFAULT 'active',
- created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
- updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
- CHECK(status IN ('active','inactive'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-CREATE TABLE warehouse_settings (
- id TINYINT NOT NULL PRIMARY KEY, default_warehouse_id BIGINT UNSIGNED NULL,
- FOREIGN KEY(default_warehouse_id) REFERENCES warehouses(id), CHECK(id=1)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-INSERT INTO warehouse_settings(id) VALUES(1);
+-- 000005_inventory up：按依赖顺序建立本模块结构。
+
+-- 仓库与 SKU 唯一的现存及预留数量。
 CREATE TABLE inventory (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     warehouse_id BIGINT UNSIGNED NOT NULL,
@@ -26,6 +16,7 @@ CREATE TABLE inventory (
     CONSTRAINT inventory_quantities_check CHECK (on_hand >= 0 AND on_hand <= 1000000 AND reserved >= 0 AND reserved <= on_hand)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- 实际数量变动流水及原因快照。
 CREATE TABLE inventory_movements (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     inventory_id BIGINT UNSIGNED NOT NULL,
@@ -36,12 +27,15 @@ CREATE TABLE inventory_movements (
     operator_id BIGINT UNSIGNED NOT NULL,
     reason VARCHAR(1000) NOT NULL DEFAULT '',
     shipment_id BIGINT UNSIGNED NULL,
-    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    reason_code VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '',
+ reason_label_snapshot VARCHAR(100) NOT NULL DEFAULT '',
+ created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     KEY inventory_movements_inventory_id_id (inventory_id, id),
     CONSTRAINT inventory_movements_sku_fk FOREIGN KEY (inventory_id) REFERENCES inventory(id),
     CONSTRAINT inventory_movements_operator_fk FOREIGN KEY (operator_id) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- 库存操作幂等结果。
 CREATE TABLE inventory_requests (
     request_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
     request_hash BINARY(32) NOT NULL,

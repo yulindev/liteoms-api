@@ -79,8 +79,20 @@ func TestProductLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// 第四版迁移依赖用户和商品表。
-	inventoryMigration, err := os.ReadFile("../../migrations/000004_inventory.up.sql")
+	// 先建立仓库，再建立依赖用户、仓库和 SKU 的库存结构。
+	warehouseMigration, err := os.ReadFile("../../migrations/000004_warehouses.up.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range strings.Split(string(warehouseMigration), ";") {
+		if strings.TrimSpace(statement) != "" {
+			if _, err = testDB.Exec(statement); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	inventoryMigration, err := os.ReadFile("../../migrations/000005_inventory.up.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,11 +167,23 @@ func TestProductLifecycle(t *testing.T) {
 	check(request("GET", "/products/999", "", "test-operator"), 404)
 	check(request("POST", "/products", `{"product_code":"bad","name":"x","sku_code":"bad","price":-1}`, "test-admin"), 400)
 	// 回滚仅作用于本测试创建的隔离数据库。
-	inventoryDown, err := os.ReadFile("../../migrations/000004_inventory.down.sql")
+	inventoryDown, err := os.ReadFile("../../migrations/000005_inventory.down.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, statement := range strings.Split(string(inventoryDown), ";") {
+		if strings.TrimSpace(statement) != "" {
+			if _, err = testDB.Exec(statement); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	warehouseDown, err := os.ReadFile("../../migrations/000004_warehouses.down.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range strings.Split(string(warehouseDown), ";") {
 		if strings.TrimSpace(statement) != "" {
 			if _, err = testDB.Exec(statement); err != nil {
 				t.Fatal(err)
