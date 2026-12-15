@@ -9,6 +9,7 @@ import (
 	"github.com/yulindev/liteoms-api/internal/accesshttp"
 	"github.com/yulindev/liteoms-api/internal/auth"
 	"github.com/yulindev/liteoms-api/internal/channel"
+	"github.com/yulindev/liteoms-api/internal/dashboard"
 	"github.com/yulindev/liteoms-api/internal/dictionary"
 	"github.com/yulindev/liteoms-api/internal/importjob"
 	"github.com/yulindev/liteoms-api/internal/inventory"
@@ -30,6 +31,7 @@ func NewHandler(logger *slog.Logger, db *sql.DB, secureCookie bool, menuDepth ..
 		// authentication 为用户接口提供身份校验。
 		authentication := auth.Handler{DB: db, SecureCookie: secureCookie}
 		authentication.Register(router)
+		(dashboard.Handler{DB: db}).Register(router, authentication)
 		depth := 8
 		if len(menuDepth) > 0 && menuDepth[0] >= 2 && menuDepth[0] <= 32 {
 			depth = menuDepth[0]

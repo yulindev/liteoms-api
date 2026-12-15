@@ -1631,6 +1631,7 @@
           "sessionCookie":
             []
       "parameters":
+        - {"in":"query","name":"work_view","schema":{"type":"string","enum":["first","continue","pending"]},"description":"first: 剩余预留大于零且未发货；continue: 剩余预留及已发货均大于零；pending: 剩余预留大于零。与工作台口径一致。"}
         -
           "name": "page"
           "in": "query"

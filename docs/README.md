@@ -11,6 +11,7 @@
 
 | 模块 | 设计与实现说明 | 接口契约 |
 | --- | --- | --- |
+| 业务工作台 | [统计口径与读取设计](design/dashboard-design.md) | [工作台 API](api/dashboard.yaml) |
 | 身份授权 | [用户、角色与菜单](design/access-design.md) | [授权 API](api/access.yaml)、[认证与商品 API](api/openapi.yaml) |
 | 字典 | [字典规则与缓存](design/dictionary-design.md) | [字典 API](api/dictionary.yaml) |
 | 仓库与库存 | [库存设计与学习指南](design/inventory-design.md) | [库存 API](api/inventory.yaml) |

@@ -102,7 +102,7 @@ func (h Handler) list(c *gin.Context) {
 		apiutil.Fail(c, err)
 		return
 	}
-	q := Query{Page: page, PageSize: size, Lifecycle: c.Query("lifecycle"), Source: c.Query("source_type"), OrderNo: c.Query("order_no"), CustomerReference: c.Query("customer_reference")}
+	q := Query{View: c.Query("work_view"), Page: page, PageSize: size, Lifecycle: c.Query("lifecycle"), Source: c.Query("source_type"), OrderNo: c.Query("order_no"), CustomerReference: c.Query("customer_reference")}
 	for name, target := range map[string]*uint64{"warehouse_id": &q.WarehouseID, "created_by": &q.CreatedBy, "store_id": &q.StoreID} {
 		*target, err = optionalID(c, name)
 		if err != nil {

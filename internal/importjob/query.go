@@ -90,6 +90,8 @@ type JobQuery struct {
 	StoreID        uint64
 }
 type ItemQuery struct {
+	WarehouseID             uint64 // WarehouseID 只使用任务项绑定的解析仓库。
+	Attention               bool   // Attention 只返回阻塞及失败项。
 	Page, PageSize          int
 	StoreID, JobID          uint64
 	Status, ExternalOrderNo string
@@ -179,7 +181,11 @@ func (s QueryService) Items(ctx context.Context, q ItemQuery) (channel.Page[Item
 		}
 	}
 	where := " WHERE (?=0 OR i.job_id=?) AND (?=0 OR j.store_id=?) AND (?='' OR i.status=?) AND (?='' OR i.external_order_no=?)"
-	args := []any{q.JobID, q.JobID, q.StoreID, q.StoreID, q.Status, q.Status, q.ExternalOrderNo, q.ExternalOrderNo}
+	if q.Attention {
+		where += AttentionSQL
+	}
+	where += " AND (?=0 OR EXISTS(SELECT 1 FROM external_order_resolutions resolution WHERE resolution.id=i.resolution_id AND resolution.warehouse_id=?))"
+	args := []any{q.JobID, q.JobID, q.StoreID, q.StoreID, q.Status, q.Status, q.ExternalOrderNo, q.ExternalOrderNo, q.WarehouseID, q.WarehouseID}
 	if err := s.DB.QueryRowContext(ctx, "SELECT COUNT(*)"+itemTables+where, args...).Scan(&out.Total); err != nil {
 		return out, err
 	}

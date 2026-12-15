@@ -112,7 +112,17 @@ func (h Handler) items(c *gin.Context) {
 		apiutil.Fail(c, err)
 		return
 	}
-	out, err := (QueryService{h.DB}).Items(c.Request.Context(), ItemQuery{Page: page, PageSize: size, StoreID: storeID, Status: c.Query("status"), ExternalOrderNo: c.Query("external_order_no")})
+	warehouseID, err := queryID(c, "warehouse_id")
+	if err != nil {
+		apiutil.Fail(c, err)
+		return
+	}
+	attention := c.Query("attention")
+	if attention != "" && attention != "true" && attention != "false" {
+		apiutil.Fail(c, apiutil.Invalid)
+		return
+	}
+	out, err := (QueryService{h.DB}).Items(c.Request.Context(), ItemQuery{WarehouseID: warehouseID, Attention: attention == "true", Page: page, PageSize: size, StoreID: storeID, Status: c.Query("status"), ExternalOrderNo: c.Query("external_order_no")})
 	reply(c, out, err)
 }
 

@@ -3,6 +3,8 @@ info:
   title: LiteOMS API
   version: 0.1.0
 paths:
+  /dashboard/overview:
+    $ref: './dashboard.yaml#/paths/~1dashboard~1overview'
   /dictionary-types:
     $ref: './dictionary.yaml#/paths/~1dictionary-types'
   /dictionary-types/{id}:

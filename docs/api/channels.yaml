@@ -997,6 +997,8 @@
           "sessionCookie":
             []
       "parameters":
+        - {"in":"query","name":"warehouse_id","schema":{"type":"integer","minimum":1,"maximum":9007199254740991},"description":"仅按任务项绑定解析的仓库筛选，不使用店铺当前仓库推断。"}
+        - {"in":"query","name":"attention","schema":{"type":"boolean"},"description":"true 只返回 blocked/failed，与 status 条件取交集。"}
         -
           "name": "page"
           "in": "query"

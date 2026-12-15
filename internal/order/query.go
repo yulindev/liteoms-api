@@ -18,6 +18,7 @@ type Page[T any] struct {
 
 // Query 只承载受支持的筛选，CreatedBy 仅管理员可使用；时间为左闭右开区间。
 type Query struct {
+	View                                          string // View 按剩余预留及已发货数量筛选待办。
 	Page, PageSize                                int
 	Lifecycle, Source, OrderNo, CustomerReference string
 	WarehouseID, CreatedBy, StoreID               uint64
@@ -27,11 +28,11 @@ type Query struct {
 // QueryService 管理读取权限和一致性快照，不在 HTTP 中拼接业务 SQL。
 type QueryService struct{ DB *sql.DB }
 
-// progressSQL 按预留先聚合到明细，再聚合到订单，避免一对多分配重复累计原订购量。
-const progressSQL = " LEFT JOIN (SELECT i.order_id,SUM(i.quantity) ordered,SUM(COALESCE(r.remaining,0)) remaining,SUM(COALESCE(r.released,0)) cancelled,SUM(COALESCE(r.consumed,0)) shipped,SUM(i.price*COALESCE(r.released,0)) cancelled_amount,SUM(i.price*COALESCE(r.consumed,0)) shipped_amount FROM order_items i LEFT JOIN (SELECT order_item_id,SUM(quantity-released_quantity-consumed_quantity) remaining,SUM(released_quantity) released,SUM(consumed_quantity) consumed FROM inventory_reservations GROUP BY order_item_id) r ON r.order_item_id=i.id GROUP BY i.order_id) p ON p.order_id=o.id"
+// ProgressJoinSQL 按预留先聚合到明细，再聚合到订单，避免一对多分配重复累计原订购量。
+const ProgressJoinSQL = " LEFT JOIN (SELECT i.order_id,SUM(i.quantity) ordered,SUM(COALESCE(r.remaining,0)) remaining,SUM(COALESCE(r.released,0)) cancelled,SUM(COALESCE(r.consumed,0)) shipped,SUM(i.price*COALESCE(r.released,0)) cancelled_amount,SUM(i.price*COALESCE(r.consumed,0)) shipped_amount FROM order_items i LEFT JOIN (SELECT order_item_id,SUM(quantity-released_quantity-consumed_quantity) remaining,SUM(released_quantity) released,SUM(consumed_quantity) consumed FROM inventory_reservations GROUP BY order_item_id) r ON r.order_item_id=i.id GROUP BY i.order_id) p ON p.order_id=o.id"
 
 // summarySQL 固定扫描列顺序，摘要不返回收货电话与地址。
-const summarySQL = "SELECT o.id,o.order_no,o.source_type,o.warehouse_id,w.name,o.created_by,o.customer_reference,o.remark,o.currency,o.total_amount,o.lifecycle,o.version,o.created_at,o.closed_at,COALESCE(p.ordered,0),COALESCE(p.remaining,0),COALESCE(p.cancelled,0),COALESCE(p.shipped,0),COALESCE(p.cancelled_amount,0),COALESCE(p.shipped_amount,0) FROM orders o JOIN warehouses w ON w.id=o.warehouse_id" + progressSQL
+const summarySQL = "SELECT o.id,o.order_no,o.source_type,o.warehouse_id,w.name,o.created_by,o.customer_reference,o.remark,o.currency,o.total_amount,o.lifecycle,o.version,o.created_at,o.closed_at,COALESCE(p.ordered,0),COALESCE(p.remaining,0),COALESCE(p.cancelled,0),COALESCE(p.shipped,0),COALESCE(p.cancelled_amount,0),COALESCE(p.shipped_amount,0) FROM orders o JOIN warehouses w ON w.id=o.warehouse_id" + ProgressJoinSQL
 
 // scanSummary 把 UTC 和数量事实转换为展示进度；金额不使用浮点数。
 func scanSummary(row interface{ Scan(...any) error }) (Summary, error) {
@@ -103,8 +104,16 @@ func (s QueryService) List(ctx context.Context, actor identity.Actor, q Query) (
 		return out, &apiutil.Error{Status: 403, Code: "forbidden", Message: "仅管理员可按创建人筛选"}
 	}
 	where := " WHERE (?=TRUE OR (o.source_type='manual' AND o.created_by=?)) AND (?='' OR o.lifecycle=?) AND (?='' OR o.source_type=?) AND (?='' OR o.order_no=?) AND LOCATE(?,o.customer_reference)>0 AND (?=0 OR o.warehouse_id=?) AND (?=0 OR o.created_by=?) AND (? IS NULL OR o.created_at>=?) AND (? IS NULL OR o.created_at<?) AND (?=0 OR EXISTS(SELECT 1 FROM external_orders e WHERE e.order_id=o.id AND e.store_id=?))"
+	if !ValidWorkView(q.View) {
+		return out, apiutil.Invalid
+	}
+	where += WorkViewSQL(q.View)
 	args := []any{actor.Grants.All("order:read"), actor.UserID, q.Lifecycle, q.Lifecycle, q.Source, q.Source, q.OrderNo, q.OrderNo, q.CustomerReference, q.WarehouseID, q.WarehouseID, q.CreatedBy, q.CreatedBy, q.From, q.From, q.To, q.To, q.StoreID, q.StoreID}
-	if err := s.DB.QueryRowContext(ctx, "SELECT COUNT(*) FROM orders o"+where, args...).Scan(&out.Total); err != nil {
+	countTables := " FROM orders o"
+	if q.View != "" {
+		countTables += ProgressJoinSQL
+	}
+	if err := s.DB.QueryRowContext(ctx, "SELECT COUNT(*)"+countTables+where, args...).Scan(&out.Total); err != nil {
 		return out, err
 	}
 	rows, err := s.DB.QueryContext(ctx, summarySQL+where+" ORDER BY o.id DESC LIMIT ? OFFSET ?", append(args, q.PageSize, (q.Page-1)*q.PageSize)...)
