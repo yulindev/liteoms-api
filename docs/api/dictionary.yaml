@@ -3,7 +3,7 @@
   "info": {
     "title": "LiteOMS 字典接口",
     "version": "0.1.0",
-    "description": "所有管理接口仅管理员，写操作以operator_id+request_id幂等。资源变更、revision和审计原子提交。无删除接口；无变化不递增版本。"
+    "description": "字典管理接口分别检查 dictionary:read、dictionary:write 或 dictionary:status；已登录用户可读取可用快照。写操作按 operator_id 和 request_id 幂等，资源变更、revision 与审计原子提交。"
   },
   "paths": {
     "/dictionary-types": {
@@ -84,7 +84,7 @@
             "description": "未登录"
           },
           "403": {
-            "description": "管理接口仅管理员"
+            "description": "缺少 dictionary:read 能力"
           },
           "404": {
             "description": "not_found：类型、字典项或归属不存在"
@@ -95,7 +95,8 @@
           "500": {
             "description": "服务错误；未知结果必须复用原请求确认"
           }
-        }
+        },
+        "description": "权限要求：dictionary:read。"
       },
       "post": {
         "summary": "创建自定义类型",
@@ -133,7 +134,7 @@
             "description": "未登录"
           },
           "403": {
-            "description": "管理接口仅管理员"
+            "description": "缺少 dictionary:write 能力"
           },
           "404": {
             "description": "not_found：类型、字典项或归属不存在"
@@ -144,7 +145,8 @@
           "500": {
             "description": "服务错误；未知结果必须复用原请求确认"
           }
-        }
+        },
+        "description": "权限要求：dictionary:write。"
       }
     },
     "/dictionary-types/{id}": {
@@ -185,7 +187,7 @@
             "description": "未登录"
           },
           "403": {
-            "description": "管理接口仅管理员"
+            "description": "缺少 dictionary:read 能力"
           },
           "404": {
             "description": "not_found：类型、字典项或归属不存在"
@@ -196,7 +198,8 @@
           "500": {
             "description": "服务错误；未知结果必须复用原请求确认"
           }
-        }
+        },
+        "description": "权限要求：dictionary:read。"
       },
       "put": {
         "summary": "完整替换名称、说明、排序，禁止修改编码及来源",
@@ -245,7 +248,7 @@
             "description": "未登录"
           },
           "403": {
-            "description": "管理接口仅管理员"
+            "description": "缺少 dictionary:write 能力"
           },
           "404": {
             "description": "not_found：类型、字典项或归属不存在"
@@ -256,7 +259,8 @@
           "500": {
             "description": "服务错误；未知结果必须复用原请求确认"
           }
-        }
+        },
+        "description": "权限要求：dictionary:write。"
       }
     },
     "/dictionary-types/{id}/status": {
@@ -307,7 +311,7 @@
             "description": "未登录"
           },
           "403": {
-            "description": "管理接口仅管理员"
+            "description": "缺少 dictionary:status 能力"
           },
           "404": {
             "description": "not_found：类型、字典项或归属不存在"
@@ -318,7 +322,8 @@
           "500": {
             "description": "服务错误；未知结果必须复用原请求确认"
           }
-        }
+        },
+        "description": "权限要求：dictionary:status。"
       }
     },
     "/dictionary-types/{id}/items": {
@@ -398,7 +403,7 @@
             "description": "未登录"
           },
           "403": {
-            "description": "管理接口仅管理员"
+            "description": "缺少 dictionary:read 能力"
           },
           "404": {
             "description": "not_found：类型、字典项或归属不存在"
@@ -409,7 +414,8 @@
           "500": {
             "description": "服务错误；未知结果必须复用原请求确认"
           }
-        }
+        },
+        "description": "权限要求：dictionary:read。"
       },
       "post": {
         "summary": "创建字典项",
@@ -458,7 +464,7 @@
             "description": "未登录"
           },
           "403": {
-            "description": "管理接口仅管理员"
+            "description": "缺少 dictionary:write 能力"
           },
           "404": {
             "description": "not_found：类型、字典项或归属不存在"
@@ -469,7 +475,8 @@
           "500": {
             "description": "服务错误；未知结果必须复用原请求确认"
           }
-        }
+        },
+        "description": "权限要求：dictionary:write。"
       }
     },
     "/dictionary-types/{id}/items/{itemId}": {
@@ -520,7 +527,7 @@
             "description": "未登录"
           },
           "403": {
-            "description": "管理接口仅管理员"
+            "description": "缺少 dictionary:read 能力"
           },
           "404": {
             "description": "not_found：类型、字典项或归属不存在"
@@ -531,7 +538,8 @@
           "500": {
             "description": "服务错误；未知结果必须复用原请求确认"
           }
-        }
+        },
+        "description": "权限要求：dictionary:read。"
       },
       "put": {
         "summary": "完整替换名称、说明、排序，禁止修改编码及来源",
@@ -590,7 +598,7 @@
             "description": "未登录"
           },
           "403": {
-            "description": "管理接口仅管理员"
+            "description": "缺少 dictionary:write 能力"
           },
           "404": {
             "description": "not_found：类型、字典项或归属不存在"
@@ -601,7 +609,8 @@
           "500": {
             "description": "服务错误；未知结果必须复用原请求确认"
           }
-        }
+        },
+        "description": "权限要求：dictionary:write。"
       }
     },
     "/dictionary-types/{id}/items/{itemId}/status": {
@@ -662,7 +671,7 @@
             "description": "未登录"
           },
           "403": {
-            "description": "管理接口仅管理员"
+            "description": "缺少 dictionary:status 能力"
           },
           "404": {
             "description": "not_found：类型、字典项或归属不存在"
@@ -673,13 +682,14 @@
           "500": {
             "description": "服务错误；未知结果必须复用原请求确认"
           }
-        }
+        },
+        "description": "权限要求：dictionary:status。"
       }
     },
     "/dictionaries/snapshot": {
       "get": {
         "summary": "已登录用户获取全部有效字典，含空类型",
-        "description": "只含启用类型和启用选项，按sort_order/id稳定排列。容量1MiB。鉴权后比较ETag，账号和角色隔离。服务端不缓存业务校验结果。",
+        "description": "只含启用类型和启用选项，按sort_order/id稳定排列。容量1MiB。鉴权后比较ETag，账号和角色隔离。服务端不缓存业务校验结果。 权限要求：已登录会话。",
         "security": [
           {
             "sessionCookie": []

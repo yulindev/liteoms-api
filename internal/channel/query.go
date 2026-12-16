@@ -104,7 +104,7 @@ func (s QueryService) ListMappings(ctx context.Context, id uint64, page, size in
 	return out, rows.Err()
 }
 
-// ExternalDetail 将原始、规范化、当前解析分别返回，收货内容只允许管理员读取。
+// ExternalDetail 将原始、规范化、当前解析分别返回，收货内容仅向具备渠道读取能力的用户返回。
 type ExternalDetail struct {
 	ID                uint64          `json:"id"`
 	StoreID           uint64          `json:"store_id"`

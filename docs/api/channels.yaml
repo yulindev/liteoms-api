@@ -2,11 +2,12 @@
 "info":
   "title": "LiteOMS 模拟渠道与导入任务"
   "version": "0.3.0"
-  "description": "所有渠道配置、外部事实和导入任务接口仅管理员；后台工作器独立领取任务，不开放执行接口。导入严格 JSON 最大 2 MiB/100 单/每单 50 行。"
+  "description": "渠道配置、外部事实和导入任务按具体能力授权；后台工作器独立领取任务，不开放执行接口。导入严格 JSON 最大 2 MiB/100 单/每单 50 行。"
 "paths":
   "/channel-stores":
     "get":
-      "summary": "管理员分页查询店铺"
+      "description": "需要 channel:read 能力。"
+      "summary": "按能力分页查询店铺"
       "security":
         -
           "sessionCookie":
@@ -97,7 +98,8 @@
               "schema":
                 "$ref": "./fulfillment.yaml#/components/schemas/Error"
     "post":
-      "summary": "管理员创建模拟店铺"
+      "description": "需要 channel:store-write 能力。"
+      "summary": "按能力创建模拟店铺"
       "security":
         -
           "sessionCookie":
@@ -167,7 +169,8 @@
           "minimum": 1
           "maximum": 9007199254740991
     "put":
-      "summary": "管理员按版本替换完整店铺配置"
+      "description": "需要 channel:store-write 能力。"
+      "summary": "按能力及版本替换完整店铺配置"
       "security":
         -
           "sessionCookie":
@@ -237,7 +240,8 @@
           "minimum": 1
           "maximum": 9007199254740991
     "get":
-      "summary": "管理员分页读取店铺映射"
+      "description": "需要 channel:read 能力。"
+      "summary": "按能力分页读取店铺映射"
       "security":
         -
           "sessionCookie":
@@ -328,7 +332,8 @@
               "schema":
                 "$ref": "./fulfillment.yaml#/components/schemas/Error"
     "post":
-      "summary": "管理员创建外部与全局 SKU 映射"
+      "description": "需要 channel:mapping-write 能力。"
+      "summary": "按能力创建外部与全局 SKU 映射"
       "security":
         -
           "sessionCookie":
@@ -406,7 +411,8 @@
           "minimum": 1
           "maximum": 9007199254740991
     "put":
-      "summary": "管理员按版本替换映射目标"
+      "description": "需要 channel:mapping-write 能力。"
+      "summary": "按能力及版本替换映射目标"
       "security":
         -
           "sessionCookie":
@@ -476,7 +482,8 @@
           "minimum": 1
           "maximum": 9007199254740991
     "get":
-      "summary": "管理员查看外部原始事实、规范化事实与当前解析"
+      "description": "需要 channel:read 能力。"
+      "summary": "按能力查看外部原始事实、规范化事实与当前解析"
       "security":
         -
           "sessionCookie":
@@ -533,7 +540,8 @@
           "minimum": 1
           "maximum": 9007199254740991
     "get":
-      "summary": "管理员分页查看不可变解析历史"
+      "description": "需要 channel:read 能力。"
+      "summary": "按能力分页查看不可变解析历史"
       "security":
         -
           "sessionCookie":
@@ -628,7 +636,7 @@
           "minimum": 1
           "maximum": 9007199254740991
     "get":
-      "summary": "管理员预览当前配置下的新解析，只读不落表；已生成订单时拒绝"
+      "summary": "按能力预览当前配置下的新解析，只读不落表；已生成订单时拒绝"
       "security":
         -
           "sessionCookie":
@@ -676,7 +684,8 @@
                 "$ref": "./fulfillment.yaml#/components/schemas/Error"
   "/import-jobs":
     "get":
-      "summary": "管理员分页查看实时导入进度"
+      "description": "需要 import:read 能力。"
+      "summary": "按能力分页查看实时导入进度"
       "security":
         -
           "sessionCookie":
@@ -768,7 +777,8 @@
               "schema":
                 "$ref": "./fulfillment.yaml#/components/schemas/Error"
     "post":
-      "summary": "管理员接收 JSON 导入文件，返回任务 ID，不同步执行订单"
+      "description": "需要 import:submit 能力。"
+      "summary": "按能力接收 JSON 导入文件，返回任务 ID，不同步执行订单"
       "security":
         -
           "sessionCookie":
@@ -893,7 +903,8 @@
           "minimum": 1
           "maximum": 9007199254740991
     "get":
-      "summary": "管理员分页查看指定任务的项；不存在任务返回404"
+      "description": "需要 import:read 能力。"
+      "summary": "按能力分页查看指定任务的项；不存在任务返回404"
       "security":
         -
           "sessionCookie":
@@ -991,7 +1002,8 @@
                 "$ref": "./fulfillment.yaml#/components/schemas/Error"
   "/import-job-items":
     "get":
-      "summary": "管理员跨任务查询异常及全部导入项"
+      "description": "需要 import:read 能力。"
+      "summary": "按能力跨任务查询异常及全部导入项"
       "security":
         -
           "sessionCookie":
@@ -1113,7 +1125,8 @@
           "minimum": 1
           "maximum": 9007199254740991
     "get":
-      "summary": "管理员读取任务项详情"
+      "description": "需要 import:read 能力。"
+      "summary": "具备 import:read 能力的用户读取任务项详情"
       "security":
         -
           "sessionCookie":
@@ -1170,7 +1183,8 @@
           "minimum": 1
           "maximum": 9007199254740991
     "get":
-      "summary": "管理员分页追溯执行与人工操作"
+      "description": "需要 import:read 能力。"
+      "summary": "按能力分页追溯执行与人工操作"
       "security":
         -
           "sessionCookie":
@@ -1265,7 +1279,8 @@
           "minimum": 1
           "maximum": 9007199254740991
     "get":
-      "summary": "管理员分页追溯执行与人工操作"
+      "description": "需要 import:read 能力。"
+      "summary": "按能力分页追溯执行与人工操作"
       "security":
         -
           "sessionCookie":
@@ -1360,7 +1375,8 @@
           "minimum": 1
           "maximum": 9007199254740991
     "post":
-      "summary": "管理员沿用原解析重试，开启新轮次并审计；同键重放不重复开启"
+      "description": "需要 import:retry 能力。"
+      "summary": "具备 import:retry 能力的用户沿用原解析重试，开启新轮次并审计；同键重放不重复开启"
       "security":
         -
           "sessionCookie":
@@ -1423,7 +1439,8 @@
           "minimum": 1
           "maximum": 9007199254740991
     "post":
-      "summary": "管理员按已预览的新解析恢复，开启新轮次并审计；同键重放不重复开启"
+      "description": "需要 import:reparse 能力。"
+      "summary": "具备 import:reparse 能力的用户按已预览的新解析恢复，开启新轮次并审计；同键重放不重复开启"
       "security":
         -
           "sessionCookie":

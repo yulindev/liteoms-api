@@ -11,7 +11,7 @@ import (
 // Handler 保存接口使用的连接池，查询通过服务层访问数据库。
 type Handler struct{ DB *sql.DB }
 
-// Register 注册库存查询及管理员写接口。
+// Register 注册按对应能力授权的库存查询及写接口。
 // Authenticate 校验会话，Require 分别校验查询、入仓、补货及盘点能力。
 func (h Handler) Register(router *gin.Engine, authentication auth.Handler) {
 	group := router.Group("/inventory", authentication.Authenticate()) // group 统一校验登录。

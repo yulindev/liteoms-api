@@ -941,7 +941,7 @@
         -
           "sessionCookie":
             []
-      "summary": "管理员将 SKU 加入启用仓库，只创建零库存；重复组合返回原 ID"
+      "summary": "具备 inventory:admit 能力的用户将 SKU 加入启用仓库，只创建零库存；重复组合返回原 ID"
   "/products/{id}/skus":
     "get":
       "parameters":
@@ -1098,7 +1098,7 @@
         -
           "sessionCookie":
             []
-      "summary": "管理员新增全局 SKU，不创建库存"
+      "summary": "具备 sku:write 能力的用户新增全局 SKU，不创建库存"
   "/products/{id}/skus/{skuId}":
     "parameters":
       -
@@ -1176,7 +1176,7 @@
         -
           "sessionCookie":
             []
-      "summary": "管理员完整替换规格名称、单价和状态；编码不可改"
+      "summary": "具备 sku:write 能力的用户完整替换规格名称、单价和状态；编码不可改"
   "/skus":
     "get":
       "parameters":
@@ -1413,7 +1413,7 @@
         -
           "sessionCookie":
             []
-      "summary": "管理员创建仓库，第一座仓库自动设为默认"
+      "summary": "具备 warehouse:write 能力的用户创建仓库，第一座仓库自动设为默认"
   "/warehouses/{id}":
     "parameters":
       -
@@ -1483,7 +1483,7 @@
         -
           "sessionCookie":
             []
-      "summary": "管理员完整替换仓库名称和编码表示，编码不可修改"
+      "summary": "具备 warehouse:write 能力的用户完整替换仓库名称和编码表示，编码不可修改"
   "/warehouses/{id}/default":
     "parameters":
       -
@@ -1545,7 +1545,7 @@
         -
           "sessionCookie":
             []
-      "summary": "管理员设置唯一默认仓库，目标必须启用"
+      "summary": "具备 warehouse:default 能力的用户设置唯一默认仓库，目标必须启用"
   "/warehouses/{id}/status":
     "parameters":
       -
@@ -1622,10 +1622,10 @@
         -
           "sessionCookie":
             []
-      "summary": "管理员替换启停状态，默认仓库不可停用"
+      "summary": "具备 warehouse:status 能力的用户替换启停状态，默认仓库不可停用"
   "/orders":
     "get":
-      "summary": "登录用户分页查询；操作员仅自己的手工订单，管理员全部"
+      "summary": "具备 order:read 能力的用户分页查询；own 范围仅本人手工订单，all 范围包含全部订单"
       "security":
         -
           "sessionCookie":
@@ -1771,7 +1771,7 @@
             "application/json":
               "schema":
                 "$ref": "./fulfillment.yaml#/components/schemas/Error"
-      "description": "创建时间范围左闭右开，RFC3339 带时区。订单号及客户参考为字面包含；创建人筛选仅管理员。店铺通过外部订单关联筛选。"
+      "description": "创建时间范围左闭右开，RFC3339 带时区。订单号及客户参考为字面包含；创建人筛选要求 order:read 的 all 数据范围。店铺通过外部订单关联筛选。"
     "post":
       "summary": "创建手工订单并原子预留全部库存；客户端不接受成交价格"
       "security":
@@ -1978,7 +1978,7 @@
               "schema":
                 "$ref": "./fulfillment.yaml#/components/schemas/Error"
     "post":
-      "summary": "取消明确数量，生成独立单据并更新预留；发货仅管理员"
+      "summary": "取消明确数量需要 order:cancel 能力及对应数据范围，生成独立单据并更新预留"
       "security":
         -
           "sessionCookie":
@@ -2183,7 +2183,7 @@
               "schema":
                 "$ref": "./fulfillment.yaml#/components/schemas/Error"
     "post":
-      "summary": "发货明确数量，生成独立单据并更新预留；发货仅管理员"
+      "summary": "发货明确数量需要 order:ship 能力，生成独立单据并更新预留"
       "security":
         -
           "sessionCookie":

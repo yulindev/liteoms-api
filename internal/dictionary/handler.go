@@ -11,7 +11,7 @@ import (
 // Handler 只处理 HTTP 和可信认证身份，数据及事务由 Service 管理。
 type Handler struct{ DB *sql.DB }
 
-// Register 管理接口只对管理员开放，快照允许当前组织的已登录业务用户读取。
+// Register 管理接口按字典读写和状态能力授权，快照允许已登录用户读取。
 func (h Handler) Register(r *gin.Engine, a auth.Handler) {
 	g := r.Group("/dictionary-types", a.Authenticate())
 	g.GET("", auth.Require("dictionary:read"), h.list(false))

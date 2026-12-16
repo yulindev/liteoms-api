@@ -26,7 +26,7 @@ type writeInput struct {
 }
 
 // write 为补货或盘点创建 HTTP 适配器，业务事务交给 execute。
-// 入口由 Register 提前挂载认证与管理员中间件；这里不接受客户端指定操作人。
+// 入口由 Register 提前挂载认证与对应能力中间件；这里不接受客户端指定操作人。
 func (h Handler) write(kind string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		skuID, err := strconv.ParseUint(c.Param("inventoryId"), 10, 53)

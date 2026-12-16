@@ -99,7 +99,7 @@ func Classify(err error, stage string) Failure {
 	return out
 }
 
-// admin 保护内部应用入口，防止仅靠前端和路由赋予导入权限。
+// authorize 保护内部应用入口，防止仅靠前端和路由赋予导入权限。
 func authorize(actor identity.Actor, permission string) error {
 	if !actor.Can(permission) {
 		return &apiutil.Error{Status: 403, Code: "forbidden", Message: "没有处理渠道订单的权限"}

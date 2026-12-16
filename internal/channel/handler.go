@@ -7,7 +7,7 @@ import (
 	"github.com/yulindev/liteoms-api/internal/auth"
 )
 
-// Handler 所有入口均只允许管理员，防止原始订单和系统配置泄露。
+// Handler 各入口按渠道读取或维护能力授权。
 type Handler struct{ DB *sql.DB }
 
 // Register 注册店铺、映射和外部事实查询；重试、解析操作由任务应用用例注册。
@@ -106,7 +106,7 @@ func (h Handler) saveMapping(c *gin.Context) {
 	reply(c, gin.H{"id": id}, err)
 }
 
-// external 仅向管理员返回原始快照。
+// external 仅向具备渠道读取能力的用户返回原始快照。
 func (h Handler) external(c *gin.Context) {
 	id, err := apiutil.ID(c.Param("id"))
 	if err != nil {
@@ -133,7 +133,7 @@ func (h Handler) resolutions(c *gin.Context) {
 	reply(c, out, err)
 }
 
-// preview 在管理员确认前返回候选解析及校验摘要。
+// preview 在用户确认前返回候选解析及校验摘要。
 func (h Handler) preview(c *gin.Context) {
 	id, err := apiutil.ID(c.Param("id"))
 	if err != nil {
