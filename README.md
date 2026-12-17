@@ -16,7 +16,7 @@ go install -tags mysql github.com/golang-migrate/migrate/v4/cmd/migrate@v4.19.1
 
 迁移按依赖顺序执行，空库执行全部 1～7 号迁移。应用启动只检查版本与结构，不自动迁移。
 
-项目根目录的 `.env` 保存本地数据库连接信息。服务从当前工作目录读取该文件，已有环境变量优先。当前文件使用本机开发数据库及 root 账号，请根据实际环境修改。
+可在项目根目录的 `.env` 配置本地数据库连接信息。服务从当前工作目录读取该文件，已有环境变量优先；请按实际环境设置数据库账号和密码。
 
 `migrate` 命令不会自动读取 `.env`，运行迁移前请在 PowerShell 当前会话中设置连接信息：
 
@@ -73,9 +73,9 @@ Remove-Item Env:LITEOMS_ADMIN_PASSWORD
 学习模块设计建议先阅读 [库存模块设计与阅读指南](docs/design/inventory-design.md)，
 其中包含分层、事务、幂等和并发的图解；包级概览见 `internal/inventory/doc.go`。
 
-登录用户可以调用 `GET /inventory`（名称、SKU 编号筛选及分页）和 `GET /inventory/{inventoryId}/movements`（流水分页）。
-管理员使用 `POST /inventory/{inventoryId}/receipts` 补货，请求包含 `request_id`、正整数 `quantity` 和可选 `reason`；
-使用 `POST /inventory/{inventoryId}/adjustments` 盘点，请求包含 `request_id`、非负整数 `target_on_hand`、`version` 、必填 `reason_code`（启用的库存调整原因）和 `reason`。
+具有 `inventory:read` 能力的用户可以调用 `GET /inventory`（名称、SKU 编号筛选及分页）和 `GET /inventory/{inventoryId}/movements`（流水分页）。
+具有 `inventory:receipt` 能力的用户使用 `POST /inventory/{inventoryId}/receipts` 补货，请求包含 `request_id`、正整数 `quantity` 和可选 `reason`；
+具有 `inventory:adjust` 能力的用户使用 `POST /inventory/{inventoryId}/adjustments` 盘点，请求包含 `request_id`、非负整数 `target_on_hand`、`version`、必填 `reason_code`（启用的库存调整原因）和 `reason`。
 数量单位为件。请求标识使用 1 至 128 位英文字母、数字、下划线或连字符。
 
 写操作将库存、流水和首次响应一并提交。相同标识及内容重放首次结果，同标识不同内容返回 409。
@@ -146,7 +146,7 @@ go run ./cmd/check-consistency
 
 ## 模拟渠道与导入任务
 
-管理员先配置渠道店铺及外部 SKU 映射，再在前端“导入与异常”上传 JSON；可下载虚构样例。默认后台工作器逐项创建渠道订单和库存预留。通过任务项详情查看错误、执行历史、外部事实与解析版本。补货后可原解析重试；改仓或改映射后先预览再重新解析。成功、处理中的任务不能直接改状态。
+具有相应能力的用户先配置渠道店铺及外部 SKU 映射，再在前端“导入与异常”上传 JSON；可下载虚构样例。默认后台工作器逐项创建渠道订单和库存预留。通过任务项详情查看错误、执行历史、外部事实与解析版本。补货后可原解析重试；改仓或改映射后先预览再重新解析。成功、处理中的任务不能直接改状态。
 
 配置 `LITEOMS_IMPORT_WORKERS=1`（0～4；0 禁用）。工作器依赖 MySQL 8 的 SKIP LOCKED，服务连接统一 UTC，会话时区由连接池设置。数据库结构要求迁移版本 7。事务、租约和恢复规则见 [渠道导入设计](docs/design/channels-design.md)，完整接口见 [渠道契约](docs/api/channels.yaml)。
 
